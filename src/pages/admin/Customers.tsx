@@ -1,5 +1,8 @@
+
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import FullUserDetails from "./popupModal/FullUserDetails";
+import type CustomerData from "@/model/CustomerData";
+
 import {
   Search,
   Filter,
@@ -14,31 +17,13 @@ import {
   CalendarDays,
   ChevronDown,
   UserPlus,
+  MapPin,
+  X,
+  MapPinned,
+  Home,
 } from "lucide-react";
 
-/* =========================================================
-   TYPES
-========================================================= */
-
-type CustomerStatus = "Active" | "Inactive";
-
-interface Customer {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  orders: number;
-  totalSpent: number;
-  lastOrder: string;
-  joinedDate: string;
-  status: CustomerStatus;
-}
-
-/* =========================================================
-   CUSTOMER DATA
-========================================================= */
-
-const customers: Customer[] = [
+const customers: CustomerData[] = [
   {
     id: "CUS-1001",
     name: "Rahul Sharma",
@@ -49,6 +34,31 @@ const customers: Customer[] = [
     lastOrder: "07 Oct 2026",
     joinedDate: "12 Sep 2026",
     status: "Active",
+    addresses: [
+      {
+        fullName: "Rahul Sharma",
+        phone: "+91 98765 43210",
+        addressLine1: "House No. 24, Sector 15",
+        addressLine2: "Near Community Centre",
+        landmark: "City Park",
+        city: "Gurugram",
+        state: "Haryana",
+        postalCode: "122001",
+        country: "India",
+        addressType: "Home",
+      },
+      {
+        fullName: "Rahul Sharma",
+        phone: "+91 98765 43210",
+        addressLine1: "Office Tower, Cyber City",
+        addressLine2: "DLF Phase 2",
+        city: "Gurugram",
+        state: "Haryana",
+        postalCode: "122002",
+        country: "India",
+        addressType: "Work",
+      },
+    ],
   },
   {
     id: "CUS-1002",
@@ -60,6 +70,19 @@ const customers: Customer[] = [
     lastOrder: "07 Oct 2026",
     joinedDate: "18 Sep 2026",
     status: "Active",
+    addresses: [
+      {
+        fullName: "Amit Kumar",
+        phone: "+91 98765 12345",
+        addressLine1: "Flat 302, Green Residency",
+        addressLine2: "Sector 45",
+        city: "Noida",
+        state: "Uttar Pradesh",
+        postalCode: "201303",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
   {
     id: "CUS-1003",
@@ -71,6 +94,19 @@ const customers: Customer[] = [
     lastOrder: "06 Oct 2026",
     joinedDate: "21 Sep 2026",
     status: "Active",
+    addresses: [
+      {
+        fullName: "Priya Singh",
+        phone: "+91 99887 66554",
+        addressLine1: "House No. 18, Lajpat Nagar",
+        addressLine2: "Part 2",
+        city: "New Delhi",
+        state: "Delhi",
+        postalCode: "110024",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
   {
     id: "CUS-1004",
@@ -82,6 +118,20 @@ const customers: Customer[] = [
     lastOrder: "06 Oct 2026",
     joinedDate: "25 Aug 2026",
     status: "Active",
+    addresses: [
+      {
+        fullName: "Neha Verma",
+        phone: "+91 98765 88776",
+        addressLine1: "Flat 501, Palm Residency",
+        addressLine2: "Sector 56",
+        landmark: "Near Metro Station",
+        city: "Gurugram",
+        state: "Haryana",
+        postalCode: "122011",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
   {
     id: "CUS-1005",
@@ -93,6 +143,18 @@ const customers: Customer[] = [
     lastOrder: "02 Sep 2026",
     joinedDate: "05 Aug 2026",
     status: "Inactive",
+    addresses: [
+      {
+        fullName: "Vikas Gupta",
+        phone: "+91 98111 22334",
+        addressLine1: "House No. 45, Model Town",
+        city: "Delhi",
+        state: "Delhi",
+        postalCode: "110009",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
   {
     id: "CUS-1006",
@@ -104,6 +166,19 @@ const customers: Customer[] = [
     lastOrder: "05 Oct 2026",
     joinedDate: "29 Aug 2026",
     status: "Active",
+    addresses: [
+      {
+        fullName: "Anjali Mehta",
+        phone: "+91 99999 11122",
+        addressLine1: "Flat 204, Rose Apartments",
+        addressLine2: "Vaishali",
+        city: "Ghaziabad",
+        state: "Uttar Pradesh",
+        postalCode: "201010",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
   {
     id: "CUS-1007",
@@ -115,6 +190,18 @@ const customers: Customer[] = [
     lastOrder: "04 Oct 2026",
     joinedDate: "01 Sep 2026",
     status: "Active",
+    addresses: [
+      {
+        fullName: "Rohit Singh",
+        phone: "+91 98712 34567",
+        addressLine1: "Plot No. 82, Sector 21",
+        city: "Faridabad",
+        state: "Haryana",
+        postalCode: "121001",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
   {
     id: "CUS-1008",
@@ -126,40 +213,49 @@ const customers: Customer[] = [
     lastOrder: "28 Aug 2026",
     joinedDate: "28 Jul 2026",
     status: "Inactive",
+    addresses: [
+      {
+        fullName: "Pooja Sharma",
+        phone: "+91 98222 33445",
+        addressLine1: "Flat 103, Sunrise Apartments",
+        addressLine2: "Sector 62",
+        city: "Noida",
+        state: "Uttar Pradesh",
+        postalCode: "201309",
+        country: "India",
+        addressType: "Home",
+      },
+    ],
   },
 ];
 
-/* =========================================================
-   FILTER OPTIONS
-========================================================= */
+type StatusFilter = "All" | "Active" | "Inactive";
 
-const statusOptions: (CustomerStatus | "All")[] = [
+const statusOptions: StatusFilter[] = [
   "All",
   "Active",
   "Inactive",
 ];
 
-/* =========================================================
-   CUSTOMERS
-========================================================= */
-
 export default function Customers() {
   const [search, setSearch] = useState("");
-
-  const [statusFilter, setStatusFilter] = useState<
-    CustomerStatus | "All"
-  >("All");
-
+  const [statusFilter, setStatusFilter] =
+    useState<StatusFilter>("All");
   const [showFilter, setShowFilter] = useState(false);
 
-  /* =========================================================
-     FILTER CUSTOMERS
-  ========================================================= */
+  // Separate states for separate modals
+  const [addressCustomer, setAddressCustomer] =
+    useState<CustomerData | null>(null);
+
+  const [detailsCustomer, setDetailsCustomer] =
+    useState<CustomerData | null>(null);
+
+  /* FILTER CUSTOMERS */
 
   const filteredCustomers = useMemo(() => {
-    return customers.filter((customer) => {
-      const searchValue = search.toLowerCase().trim();
+    const searchValue = search.toLowerCase().trim();
 
+    return customers.filter((customer) => {
       const matchesSearch =
         customer.id.toLowerCase().includes(searchValue) ||
         customer.name.toLowerCase().includes(searchValue) ||
@@ -174,21 +270,21 @@ export default function Customers() {
     });
   }, [search, statusFilter]);
 
-  /* =========================================================
-     STATS
-  ========================================================= */
+  /* STATS */
 
   const activeCustomers = customers.filter(
     (customer) => customer.status === "Active"
   ).length;
 
   const newCustomers = customers.filter((customer) => {
-    const joined = new Date(customer.joinedDate);
-    const today = new Date("07 Oct 2026");
+    const joinedDate = new Date(customer.joinedDate);
+    const today = new Date();
+
     const difference =
-      today.getTime() - joined.getTime();
+      today.getTime() - joinedDate.getTime();
 
     return (
+      difference >= 0 &&
       difference <= 30 * 24 * 60 * 60 * 1000
     );
   }).length;
@@ -238,9 +334,7 @@ export default function Customers() {
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-[#08090b] dark:text-white">
       <div className="mx-auto max-w-[1600px]">
 
-        {/* =================================================
-            HEADER
-        ================================================= */}
+        {/* HEADER */}
 
         <div className="mb-7">
           <div className="mb-2 flex items-center gap-2">
@@ -262,9 +356,7 @@ export default function Customers() {
           </p>
         </div>
 
-        {/* =================================================
-            STATS
-        ================================================= */}
+        {/* STATS */}
 
         <div className="mb-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map((item) => {
@@ -301,14 +393,10 @@ export default function Customers() {
           })}
         </div>
 
-        {/* =================================================
-            SEARCH / FILTER
-        ================================================= */}
+        {/* SEARCH AND FILTER */}
 
         <div className="mb-7 rounded-2xl border border-gray-200 bg-white p-4 dark:border-white/10 dark:bg-[#0d1017]">
           <div className="flex flex-col gap-3 xl:flex-row">
-
-            {/* SEARCH */}
             <div className="relative flex-1">
               <Search
                 size={19}
@@ -318,21 +406,16 @@ export default function Customers() {
               <input
                 type="text"
                 value={search}
-                onChange={(e) =>
-                  setSearch(e.target.value)
-                }
+                onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search by customer, email, phone or ID..."
                 className="h-12 w-full rounded-xl border border-gray-200 bg-gray-50 pl-11 pr-4 text-[12px] text-gray-900 outline-none placeholder:text-gray-400 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/10 dark:border-white/10 dark:bg-white/[0.03] dark:text-white"
               />
             </div>
 
-            {/* FILTER */}
             <div className="relative">
               <button
                 type="button"
-                onClick={() =>
-                  setShowFilter((prev) => !prev)
-                }
+                onClick={() => setShowFilter((prev) => !prev)}
                 className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-5 text-[12px] font-medium text-gray-700 hover:border-orange-300 hover:text-orange-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-gray-300 xl:w-auto"
               >
                 <Filter size={17} />
@@ -382,7 +465,6 @@ export default function Customers() {
             </div>
           </div>
 
-          {/* FILTER INFO */}
           <div className="mt-3 flex flex-wrap items-center gap-2 text-[10px] text-gray-500 dark:text-gray-400">
             <span>Status:</span>
 
@@ -390,21 +472,15 @@ export default function Customers() {
               {statusFilter}
             </span>
 
-            <span>
-              • {filteredCustomers.length} customers
-            </span>
+            <span>• {filteredCustomers.length} customers</span>
           </div>
         </div>
 
-        {/* =================================================
-            CUSTOMER TABLE
-        ================================================= */}
+        {/* CUSTOMER TABLE */}
 
         <div className="rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#0d1017]">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1250px] border-collapse">
-
-              {/* TABLE HEADER */}
+            <table className="w-full min-w-[1350px] border-collapse">
               <thead>
                 <tr className="border-b border-gray-200 bg-gray-50 dark:border-white/10 dark:bg-white/[0.025]">
                   {[
@@ -415,14 +491,13 @@ export default function Customers() {
                     "Last Order",
                     "Status",
                     "Joined",
+                    "Address",
                     "Action",
                   ].map((heading) => (
                     <th
                       key={heading}
                       className={`px-5 py-4 text-[10px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 ${
-                        heading === "Action"
-                          ? "text-right"
-                          : "text-left"
+                        heading === "Action" ? "text-right" : "text-left"
                       }`}
                     >
                       {heading}
@@ -431,7 +506,6 @@ export default function Customers() {
                 </tr>
               </thead>
 
-              {/* TABLE BODY */}
               <tbody>
                 {filteredCustomers.length > 0 ? (
                   filteredCustomers.map((customer) => (
@@ -439,8 +513,8 @@ export default function Customers() {
                       key={customer.id}
                       className="border-b border-gray-100 transition-colors last:border-b-0 hover:bg-orange-50/50 dark:border-white/5 dark:hover:bg-orange-500/[0.03]"
                     >
-
                       {/* CUSTOMER */}
+
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-[12px] font-bold text-orange-500">
@@ -464,13 +538,11 @@ export default function Customers() {
                       </td>
 
                       {/* CONTACT */}
+
                       <td className="px-5 py-4">
                         <div className="space-y-1">
                           <div className="flex items-center gap-1.5">
-                            <Mail
-                              size={12}
-                              className="text-gray-400"
-                            />
+                            <Mail size={12} className="text-gray-400" />
 
                             <span className="text-[11px] text-gray-600 dark:text-gray-300">
                               {customer.email}
@@ -478,10 +550,7 @@ export default function Customers() {
                           </div>
 
                           <div className="flex items-center gap-1.5">
-                            <Phone
-                              size={12}
-                              className="text-gray-400"
-                            />
+                            <Phone size={12} className="text-gray-400" />
 
                             <span className="text-[10px] text-gray-500">
                               {customer.phone}
@@ -491,6 +560,7 @@ export default function Customers() {
                       </td>
 
                       {/* ORDERS */}
+
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2">
                           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-500">
@@ -510,6 +580,7 @@ export default function Customers() {
                       </td>
 
                       {/* TOTAL SPENT */}
+
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1">
                           <IndianRupee
@@ -518,9 +589,7 @@ export default function Customers() {
                           />
 
                           <p className="text-[12px] font-semibold">
-                            {customer.totalSpent.toLocaleString(
-                              "en-IN"
-                            )}
+                            {customer.totalSpent.toLocaleString("en-IN")}
                           </p>
                         </div>
 
@@ -530,6 +599,7 @@ export default function Customers() {
                       </td>
 
                       {/* LAST ORDER */}
+
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-1.5">
                           <CalendarDays
@@ -544,6 +614,7 @@ export default function Customers() {
                       </td>
 
                       {/* STATUS */}
+
                       <td className="px-5 py-4">
                         <span
                           className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-semibold ${
@@ -563,32 +634,50 @@ export default function Customers() {
                       </td>
 
                       {/* JOINED */}
+
                       <td className="px-5 py-4">
                         <p className="text-[12px] text-gray-500 dark:text-gray-400">
                           {customer.joinedDate}
                         </p>
                       </td>
 
-                      {/* ACTION */}
+                      {/* ADDRESS BUTTON */}
+
+                      <td className="px-5 py-4">
+                        <button
+                          type="button"
+                          onClick={() => setAddressCustomer(customer)}
+                          title="View customer address"
+                          className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 text-[11px] font-medium text-gray-600 transition-colors hover:border-orange-300 hover:bg-orange-500/5 hover:text-orange-500 dark:border-white/10 dark:text-gray-400 dark:hover:text-orange-400"
+                        >
+                          <MapPin size={15} />
+                          Address
+
+                          <span className="rounded-full bg-orange-500/10 px-1.5 py-0.5 text-[9px] text-orange-500">
+                            {customer.addresses?.length || 0}
+                          </span>
+                        </button>
+                      </td>
+
+                      {/* VIEW DETAILS BUTTON */}
+
                       <td className="px-5 py-4">
                         <div className="flex justify-end">
-                          <Link
-                            to="/admin/customer-details"
-                            title="View Customer"
+                          <button
+                            type="button"
+                            onClick={() => setDetailsCustomer(customer)}
+                            title="View full customer details"
                             className="flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-500 transition-colors hover:border-orange-300 hover:text-orange-500 dark:border-white/10 dark:text-gray-400"
                           >
                             <Eye size={16} />
-                          </Link>
+                          </button>
                         </div>
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td
-                      colSpan={8}
-                      className="px-5 py-16 text-center"
-                    >
+                    <td colSpan={9} className="px-5 py-16 text-center">
                       <Users
                         size={30}
                         className="mx-auto text-orange-500"
@@ -609,12 +698,186 @@ export default function Customers() {
           </div>
 
           {/* FOOTER */}
+
           <div className="border-t border-gray-200 px-5 py-4 text-[12px] text-gray-500 dark:border-white/10">
-            Showing {filteredCustomers.length} of{" "}
-            {customers.length} customers
+            Showing {filteredCustomers.length} of {customers.length} customers
           </div>
         </div>
       </div>
+
+      {/* ADDRESS MODAL */}
+
+      {addressCustomer && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+          onClick={() => setAddressCustomer(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-address-title"
+            className="w-full max-w-[550px] rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#11151d]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* MODAL HEADER */}
+
+            <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-white/10">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-500/10 text-orange-500">
+                  <MapPinned size={20} />
+                </div>
+
+                <div>
+                  <h2
+                    id="customer-address-title"
+                    className="text-[15px] font-bold"
+                  >
+                    Customer Address
+                  </h2>
+
+                  <p className="mt-0.5 text-[10px] text-gray-500">
+                    {addressCustomer.name} · {addressCustomer.id}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAddressCustomer(null)}
+                aria-label="Close address modal"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-red-500 dark:hover:bg-white/5"
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            {/* CUSTOMER CONTACT */}
+
+            <div className="border-b border-gray-200 bg-gray-50 px-5 py-4 dark:border-white/10 dark:bg-white/[0.02]">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-[13px] font-bold text-orange-500">
+                  {addressCustomer.name
+                    .split(" ")
+                    .map((name) => name[0])
+                    .join("")
+                    .slice(0, 2)}
+                </div>
+
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold">
+                    {addressCustomer.name}
+                  </p>
+
+                  <p className="mt-1 break-all text-[11px] text-gray-500">
+                    {addressCustomer.email}
+                  </p>
+
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    {addressCustomer.phone}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* ADDRESS LIST */}
+
+            <div className="max-h-[55vh] space-y-4 overflow-y-auto p-5">
+              {addressCustomer.addresses?.length > 0 ? (
+                addressCustomer.addresses.map((address, index) => (
+                  <div
+                    key={`${addressCustomer.id}-${index}`}
+                    className="rounded-xl border border-gray-200 p-4 dark:border-white/10"
+                  >
+                    <div className="mb-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-500">
+                          <Home size={15} />
+                        </div>
+
+                        <span className="text-[12px] font-semibold">
+                          Address {index + 1}
+                        </span>
+                      </div>
+
+                      <span className="rounded-full bg-orange-500/10 px-3 py-1 text-[9px] font-semibold text-orange-500">
+                        {address.addressType}
+                      </span>
+                    </div>
+
+                    <div className="space-y-2 text-[11px] text-gray-600 dark:text-gray-300">
+                      <p className="font-semibold text-gray-900 dark:text-white">
+                        {address.fullName}
+                      </p>
+
+                      <p className="flex items-start gap-2">
+                        <MapPin
+                          size={14}
+                          className="mt-0.5 shrink-0 text-orange-500"
+                        />
+
+                        <span>
+                          {address.addressLine1}
+                          {address.addressLine2 &&
+                            `, ${address.addressLine2}`}
+                          {address.landmark &&
+                            `, Near ${address.landmark}`}
+                        </span>
+                      </p>
+
+                      <p className="pl-5">
+                        {address.city}, {address.state} -{" "}
+                        {address.postalCode}
+                      </p>
+
+                      <p className="pl-5">{address.country}</p>
+
+                      <p className="flex items-center gap-2 pt-1">
+                        <Phone size={13} className="text-gray-400" />
+                        {address.phone}
+                      </p>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="py-8 text-center">
+                  <MapPin
+                    size={30}
+                    className="mx-auto text-gray-400"
+                  />
+
+                  <p className="mt-3 text-[13px] font-semibold">
+                    No address available
+                  </p>
+
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    This customer has not added an address.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* FOOTER */}
+
+            <div className="flex justify-end border-t border-gray-200 px-5 py-4 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setAddressCustomer(null)}
+                className="rounded-xl bg-orange-500 px-5 py-2.5 text-[12px] font-semibold text-white transition hover:bg-orange-600"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* FULL USER DETAILS MODAL */}
+
+      <FullUserDetails
+        customer={detailsCustomer}
+        open={detailsCustomer !== null}
+        onClose={() => setDetailsCustomer(null)}
+      />
     </div>
   );
 }
