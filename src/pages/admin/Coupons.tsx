@@ -26,7 +26,7 @@ import {
   getCouponById,
   updateCoupon,
   deleteCoupon,
-} from "@/services/CouponService";
+} from "@/services/Admin/CouponService";
 
 import type CouponData from "@/model/CouponData";
 import type { CouponRequest } from "@/model/CouponData";

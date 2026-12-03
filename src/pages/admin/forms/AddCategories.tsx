@@ -6,7 +6,7 @@ import {
   createCategory,
   getCategoryById,
   updateCategory,
-} from "@/services/CategoriesService";
+} from "@/services/Admin/CategoriesService";
 import type CategoriesData from "@/model/CategoriesData";
 
 export default function AddCategories() {

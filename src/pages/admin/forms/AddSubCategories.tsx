@@ -8,7 +8,7 @@ import {
   createSubCategory,
   getSubCategoryById,
   updateSubCategory,
-} from "@/services/SubCategoriesService";
+} from "@/services/Admin/SubCategoriesService";
 
 interface CategoryOption {
   id: string;

@@ -16,7 +16,7 @@ import {
   getAllCategories,
   getCategoryById,
   deleteCategory,
-} from "@/services/CategoriesService";
+} from "@/services/Admin/CategoriesService";
 import toast from "react-hot-toast";
 
 type Category = {

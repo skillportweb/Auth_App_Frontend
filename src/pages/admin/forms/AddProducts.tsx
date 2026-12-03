@@ -14,9 +14,9 @@ import {
   getProductById,
   updateProduct,
   uploadProductImage,
-} from "@/services/ProductsService";
-import { getAllCategories } from "@/services/CategoriesService";
-import { getAllSubCategories } from "@/services/SubCategoriesService";
+} from "@/services/Admin/ProductsService";
+import { getAllCategories } from "@/services/Admin/CategoriesService";
+import { getAllSubCategories } from "@/services/Admin/SubCategoriesService";
 import type ProductsData from "@/model/ProductsData";
 
 interface CategoryOption {

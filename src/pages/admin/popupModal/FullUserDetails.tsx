@@ -14,6 +14,8 @@ import {
   MapPinned,
 } from "lucide-react";
 
+import type { ReactNode } from "react";
+import type  CustomerAddress from "@/model/CustomerData";
 import type CustomerData from "@/model/CustomerData";
 
 interface FullUserDetailsProps {
@@ -22,6 +24,88 @@ interface FullUserDetailsProps {
   onClose: () => void;
 }
 
+// Return null when value is missing
+const getDisplayValue = (value: unknown): string => {
+  if (value === undefined || value === null || value === "") {
+    return "null";
+  }
+
+  return String(value);
+};
+
+// Format currency safely
+const formatCurrency = (
+  amount: number | null | undefined
+): string => {
+  if (amount === null || amount === undefined) {
+    return "null";
+  }
+
+  return `₹${amount.toLocaleString("en-IN")}`;
+};
+
+// Format date safely
+const formatDate = (
+  value: string | null | undefined
+): string => {
+  if (!value) return "null";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+// Get customer status
+const getCustomerStatus = (
+  customer: CustomerData
+): "Active" | "Inactive" | null => {
+  const status = customer.status ?? customer.accountStatus;
+
+  if (typeof status === "string") {
+    const normalizedStatus = status.toLowerCase();
+
+    if (normalizedStatus === "active") return "Active";
+    if (normalizedStatus === "inactive") return "Inactive";
+  }
+
+  if (typeof status === "number") {
+    if (status === 0) return "Active";
+    if (status === 1) return "Inactive";
+  }
+
+  const enabled =
+    customer.enable ??
+    customer.enabled ??
+    customer.active;
+
+  if (typeof enabled === "boolean") {
+    return enabled ? "Active" : "Inactive";
+  }
+
+  return null;
+};
+
+// Generate initials
+const getInitials = (name: string): string => {
+  if (!name || name === "null") return "null";
+
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+};
+
 export default function FullUserDetails({
   customer,
   open,
@@ -29,8 +113,54 @@ export default function FullUserDetails({
 }: FullUserDetailsProps) {
   if (!open || !customer) return null;
 
-  const formatCurrency = (amount: number) =>
-    `₹${amount.toLocaleString("en-IN")}`;
+  const status = getCustomerStatus(customer);
+
+  const customerName = getDisplayValue(customer.name);
+  const customerEmail = getDisplayValue(customer.email);
+  const customerPhone = getDisplayValue(
+    customer.phone ??
+    customer.phoneNumber ??
+    customer.mobileNumber
+  );
+
+  const customerId = getDisplayValue(
+    customer.userId ?? customer.id
+  );
+
+  const joinedDate = formatDate(
+    customer.createdAt ??
+    customer.createdDate ??
+    customer.joinedDate ??
+    customer.registrationDate ??
+    null
+  );
+
+  const orders =
+    customer.orders ??
+    customer.totalOrders ??
+    customer.orderCount ??
+    null;
+
+  const totalSpent =
+    customer.totalSpent ??
+    customer.totalAmountSpent ??
+    null;
+
+  const lastOrder =
+    customer.lastOrder ??
+    customer.lastOrderDate ??
+    null;
+
+  // Safely get customer addresses
+  const addresses: CustomerAddress[] = Array.isArray(
+    customer.addresses
+  )
+    ? customer.addresses
+    : Array.isArray(customer.addressList)
+      ? customer.addressList
+      : Array.isArray(customer.userAddresses)
+        ? customer.userAddresses
+        : [];
 
   return (
     <div
@@ -41,7 +171,7 @@ export default function FullUserDetails({
         role="dialog"
         aria-modal="true"
         aria-labelledby="full-user-details-title"
-        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#11151d]"
+        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#11151d]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* HEADER */}
@@ -71,42 +201,43 @@ export default function FullUserDetails({
         </div>
 
         <div className="space-y-6 p-6">
-
           {/* PROFILE */}
 
           <div className="flex flex-col gap-4 rounded-2xl border border-gray-200 bg-gray-50 p-5 sm:flex-row sm:items-center dark:border-white/10 dark:bg-white/[0.03]">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-orange-500/10 text-xl font-bold text-orange-500">
-              {customer.name
-                .split(" ")
-                .map((name) => name[0])
-                .join("")
-                .slice(0, 2)}
+              {getInitials(customerName)}
             </div>
 
             <div className="min-w-0 flex-1">
               <h3 className="text-lg font-bold">
-                {customer.name}
+                {customerName}
               </h3>
 
               <p className="mt-1 text-xs text-gray-500">
-                Customer ID: {customer.id}
+                Customer ID: {customerId}
               </p>
 
-              <span
-                className={`mt-2 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10px] font-semibold ${
-                  customer.status === "Active"
-                    ? "bg-emerald-500/10 text-emerald-500"
-                    : "bg-gray-200 text-gray-500 dark:bg-white/10"
-                }`}
-              >
-                {customer.status === "Active" ? (
-                  <UserCheck size={12} />
-                ) : (
-                  <UserX size={12} />
-                )}
+              {status ? (
+                <span
+                  className={`mt-2 inline-flex items-center gap-1 rounded-full px-3 py-1 text-[10px] font-semibold ${
+                    status === "Active"
+                      ? "bg-emerald-500/10 text-emerald-500"
+                      : "bg-gray-200 text-gray-500 dark:bg-white/10"
+                  }`}
+                >
+                  {status === "Active" ? (
+                    <UserCheck size={12} />
+                  ) : (
+                    <UserX size={12} />
+                  )}
 
-                {customer.status}
-              </span>
+                  {status}
+                </span>
+              ) : (
+                <span className="mt-2 inline-flex rounded-full bg-gray-200 px-3 py-1 text-[10px] font-semibold text-gray-500 dark:bg-white/10">
+                  null
+                </span>
+              )}
             </div>
           </div>
 
@@ -115,6 +246,7 @@ export default function FullUserDetails({
           <section>
             <div className="mb-4 flex items-center gap-2">
               <User size={18} className="text-orange-500" />
+
               <h3 className="text-sm font-bold">
                 Personal Information
               </h3>
@@ -124,25 +256,25 @@ export default function FullUserDetails({
               <InfoItem
                 icon={<User size={15} />}
                 label="Full Name"
-                value={customer.name}
+                value={customerName}
               />
 
               <InfoItem
                 icon={<Mail size={15} />}
                 label="Email Address"
-                value={customer.email}
+                value={customerEmail}
               />
 
               <InfoItem
                 icon={<Phone size={15} />}
                 label="Phone Number"
-                value={customer.phone}
+                value={customerPhone}
               />
 
               <InfoItem
                 icon={<CalendarDays size={15} />}
                 label="Joined Date"
-                value={customer.joinedDate}
+                value={joinedDate}
               />
             </div>
           </section>
@@ -153,7 +285,11 @@ export default function FullUserDetails({
 
           <section>
             <div className="mb-4 flex items-center gap-2">
-              <ShoppingBag size={18} className="text-orange-500" />
+              <ShoppingBag
+                size={18}
+                className="text-orange-500"
+              />
+
               <h3 className="text-sm font-bold">
                 Order Information
               </h3>
@@ -162,19 +298,27 @@ export default function FullUserDetails({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <StatItem
                 label="Total Orders"
-                value={customer.orders.toString()}
+                value={
+                  orders !== null
+                    ? String(orders)
+                    : "null"
+                }
                 icon={<ShoppingBag size={17} />}
               />
 
               <StatItem
                 label="Total Spent"
-                value={formatCurrency(customer.totalSpent)}
+                value={formatCurrency(totalSpent)}
                 icon={<IndianRupee size={17} />}
               />
 
               <StatItem
                 label="Last Order"
-                value={customer.lastOrder || "N/A"}
+                value={
+                  lastOrder
+                    ? formatDate(lastOrder)
+                    : "null"
+                }
                 icon={<CalendarDays size={17} />}
               />
             </div>
@@ -186,69 +330,28 @@ export default function FullUserDetails({
 
           <section>
             <div className="mb-4 flex items-center gap-2">
-              <MapPinned size={18} className="text-orange-500" />
+              <MapPinned
+                size={18}
+                className="text-orange-500"
+              />
+
               <h3 className="text-sm font-bold">
                 Saved Addresses
               </h3>
 
               <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[10px] font-semibold text-orange-500">
-                {customer.addresses?.length || 0}
+                {addresses.length}
               </span>
             </div>
 
-            {customer.addresses?.length > 0 ? (
+            {addresses.length > 0 ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {customer.addresses.map((address, index) => (
-                  <div
-                    key={`${customer.id}-address-${index}`}
-                    className="rounded-xl border border-gray-200 p-4 dark:border-white/10"
-                  >
-                    <div className="mb-3 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Home
-                          size={16}
-                          className="text-orange-500"
-                        />
-
-                        <span className="text-xs font-semibold">
-                          Address {index + 1}
-                        </span>
-                      </div>
-
-                      <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-[9px] font-semibold text-orange-500">
-                        {address.addressType}
-                      </span>
-                    </div>
-
-                    <p className="text-xs font-semibold">
-                      {address.fullName}
-                    </p>
-
-                    <div className="mt-3 flex items-start gap-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
-                      <MapPin
-                        size={15}
-                        className="mt-0.5 shrink-0 text-orange-500"
-                      />
-
-                      <p>
-                        {address.addressLine1}
-                        {address.addressLine2 &&
-                          `, ${address.addressLine2}`}
-                        {address.landmark &&
-                          `, Near ${address.landmark}`}
-                        <br />
-                        {address.city}, {address.state} -{" "}
-                        {address.postalCode}
-                        <br />
-                        {address.country}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-white/10 dark:text-gray-400">
-                      <Phone size={13} />
-                      {address.phone}
-                    </div>
-                  </div>
+                {addresses.map((address, index) => (
+                  <AddressCard
+                    key={`${customerId}-address-${index}`}
+                    address={address}
+                    index={index}
+                  />
                 ))}
               </div>
             ) : (
@@ -286,6 +389,120 @@ export default function FullUserDetails({
   );
 }
 
+/* ADDRESS CARD */
+
+function AddressCard({
+  address,
+  index,
+}: {
+  address: CustomerAddress;
+  index: number;
+}) {
+  const fullName = getDisplayValue(
+    address.fullName ??
+    address.name ??
+    address.recipientName
+  );
+
+  const addressType = getDisplayValue(
+    address.addressType ?? address.type
+  );
+
+  const addressLine1 = getDisplayValue(
+    address.addressLine1 ??
+    address.address ??
+    address.street
+  );
+
+  const addressLine2 = getDisplayValue(
+    address.addressLine2
+  );
+
+  const landmark = getDisplayValue(
+    address.landmark
+  );
+
+  const city = address.city;
+  const state = address.state;
+
+  const postalCode = getDisplayValue(
+    address.postalCode ??
+    address.zipCode ??
+    address.pincode
+  );
+
+  const country = getDisplayValue(address.country);
+
+  const phone = getDisplayValue(
+    address.phone ?? address.mobileNumber
+  );
+
+  const locationParts = [
+    city,
+    state,
+    postalCode,
+  ].filter(
+    (value): value is string =>
+      value !== undefined &&
+      value !== null &&
+      value !== ""
+  );
+
+  const location =
+    locationParts.length > 0
+      ? locationParts.join(", ")
+      : "null";
+
+  return (
+    <div className="rounded-xl border border-gray-200 p-4 dark:border-white/10">
+      <div className="mb-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Home
+            size={16}
+            className="text-orange-500"
+          />
+
+          <span className="text-xs font-semibold">
+            Address {index + 1}
+          </span>
+        </div>
+
+        <span className="rounded-full bg-orange-500/10 px-2.5 py-1 text-[9px] font-semibold text-orange-500">
+          {addressType}
+        </span>
+      </div>
+
+      <p className="text-xs font-semibold">
+        {fullName}
+      </p>
+
+      <div className="mt-3 flex items-start gap-2 text-xs leading-5 text-gray-500 dark:text-gray-400">
+        <MapPin
+          size={15}
+          className="mt-0.5 shrink-0 text-orange-500"
+        />
+
+        <div className="min-w-0 break-words">
+          <p>{addressLine1}</p>
+          <p>{addressLine2}</p>
+          <p>
+            {landmark !== "null"
+              ? `Near ${landmark}`
+              : "null"}
+          </p>
+          <p>{location}</p>
+          <p>{country}</p>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-white/10 dark:text-gray-400">
+        <Phone size={13} />
+        {phone}
+      </div>
+    </div>
+  );
+}
+
 /* REUSABLE INFO ITEM */
 
 function InfoItem({
@@ -293,7 +510,7 @@ function InfoItem({
   label,
   value,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
   value: string;
 }) {
@@ -309,7 +526,7 @@ function InfoItem({
         </p>
 
         <p className="mt-1 break-words text-xs font-semibold">
-          {value || "N/A"}
+          {value}
         </p>
       </div>
     </div>
@@ -323,7 +540,7 @@ function StatItem({
   label,
   value,
 }: {
-  icon: React.ReactNode;
+  icon: ReactNode;
   label: string;
   value: string;
 }) {
@@ -337,12 +554,14 @@ function StatItem({
         {label}
       </p>
 
-      <p className="mt-1 text-sm font-bold">
+      <p className="mt-1 break-words text-sm font-bold">
         {value}
       </p>
     </div>
   );
 }
+
+/* DIVIDER */
 
 function Divider() {
   return (

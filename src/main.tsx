@@ -27,22 +27,29 @@ import OAuthFailure from "./pages/OAuthFailure.tsx";
 import AdminDashboard from "./pages/admin/AdminDashboard.tsx";
 import AdminLayout from "./pages/admin/AdminLayout.tsx";
 import Products from "./pages/admin/Products.tsx";
-
-import useAuth from "@/auth/store";
 import AddProducts from "./pages/admin/forms/AddProducts.tsx";
+
 import Categories from "./pages/admin/Categories.tsx";
 import AddCategories from "./pages/admin/forms/AddCategories.tsx";
+
 import SubCategories from "./pages/admin/SubCategories.tsx";
 import AddSubCategories from "./pages/admin/forms/AddSubCategories.tsx";
-import Orders from "./pages/admin/Orders.tsx";
+
+import Orders from "./pages/admin/order/Orders.tsx";
+import OrderDetails from "./pages/admin/order/OrderDetails.tsx";
+import Shipments from "./pages/admin/order/Shipments.tsx";
+import Returns from "./pages/admin/order/Returns.tsx";
+import Refunds from "./pages/admin/order/Refunds.tsx";
+
 import Customers from "./pages/admin/Customers.tsx";
 import Reviews from "./pages/admin/Reviews.tsx";
 import Coupons from "./pages/admin/Coupons.tsx";
+import AddCoupons from "./pages/admin/forms/AddCoupons.tsx";
 import Inventory from "./pages/admin/Inventory.tsx";
 import Analytics from "./pages/admin/Analytics.tsx";
 import Settings from "./pages/admin/Settings.tsx";
-import OrderDetails from "./pages/admin/OrderDetails.tsx";
-import AddCoupons from "./pages/admin/forms/AddCoupons.tsx";
+
+import useAuth from "@/auth/store";
 
 /* =========================================================
    ADMIN GUARD
@@ -101,29 +108,25 @@ const UserRoute = () => {
 };
 
 /* =========================================================
-   ROUTES
+   APPLICATION ROUTES
 ========================================================= */
 
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <Routes>
+
       {/* =================================================
-          ROOT
+          ROOT LAYOUT
       ================================================= */}
 
       <Route path="/" element={<RootLayout />}>
-        {/* Home */}
+
+        {/* HOME */}
         <Route index element={<App />} />
 
-        {/* =================================================
-            AUTHENTICATION
-        ================================================= */}
-
+        {/* AUTHENTICATION */}
         <Route path="login" element={<Login />} />
-
         <Route path="signup" element={<Signup />} />
-
-        {/* About */}
         <Route path="about" element={<About />} />
 
         {/* =================================================
@@ -131,7 +134,7 @@ createRoot(document.getElementById("root")!).render(
         ================================================= */}
 
         <Route element={<UserRoute />}>
-          {/* User Dashboard */}
+
           <Route path="dashboard" element={<UserLayout />}>
             <Route index element={<UserHome />} />
 
@@ -141,11 +144,11 @@ createRoot(document.getElementById("root")!).render(
             />
           </Route>
 
-          {/* Product Details */}
           <Route
             path="user/product/:id"
             element={<ProductDetails />}
           />
+
         </Route>
 
         {/* =================================================
@@ -153,33 +156,33 @@ createRoot(document.getElementById("root")!).render(
         ================================================= */}
 
         <Route path="admin" element={<AdminRoute />}>
-          {/* Admin Layout */}
+
+          {/* ADMIN LAYOUT */}
           <Route element={<AdminLayout />}>
-            {/* Admin Dashboard */}
+
+            {/* ADMIN DASHBOARD */}
             <Route
               index
               element={<AdminDashboard />}
             />
 
-            {/* Products List */}
+            {/* PRODUCTS */}
             <Route
               path="products"
               element={<Products />}
             />
 
-            {/* Add Product */}
             <Route
               path="add-products"
               element={<AddProducts />}
             />
 
-            {/* Edit Product */}
             <Route
               path="add-products/:id"
               element={<AddProducts />}
             />
 
-            {/* Categories */}
+            {/* CATEGORIES */}
             <Route
               path="categories"
               element={<Categories />}
@@ -190,7 +193,7 @@ createRoot(document.getElementById("root")!).render(
               element={<AddCategories />}
             />
 
-            {/* Sub Categories */}
+            {/* SUB CATEGORIES */}
             <Route
               path="sub-categories"
               element={<SubCategories />}
@@ -201,24 +204,57 @@ createRoot(document.getElementById("root")!).render(
               element={<AddSubCategories />}
             />
 
-            {/* Orders */}
+            {/* =================================================
+                ORDERS MODULE
+            ================================================= */}
+
+            {/* ORDERS LISTING */}
             <Route
               path="orders"
               element={<Orders />}
             />
 
+            {/* ORDER DETAILS */}
+            <Route
+              path="order-details"
+              element={<OrderDetails />}
+            />
+
+            {/* SHIPMENTS MANAGEMENT */}
+            <Route
+              path="shipments"
+              element={<Shipments />}
+            />
+
+            {/* RETURNS MANAGEMENT */}
+            <Route
+              path="returns"
+              element={<Returns />}
+            />
+
+            {/* REFUNDS MANAGEMENT */}
+            <Route
+              path="refunds"
+              element={<Refunds />}
+            />
+
+            {/* =================================================
+                OTHER ADMIN MODULES
+            ================================================= */}
+
+            {/* CUSTOMERS */}
             <Route
               path="customers"
               element={<Customers />}
             />
 
-            {/* Reviews */}
+            {/* REVIEWS */}
             <Route
               path="reviews"
               element={<Reviews />}
             />
 
-            {/* Coupons */}
+            {/* COUPONS */}
             <Route
               path="coupons"
               element={<Coupons />}
@@ -229,34 +265,29 @@ createRoot(document.getElementById("root")!).render(
               element={<AddCoupons />}
             />
 
-            {/* Inventory */}
+            {/* INVENTORY */}
             <Route
               path="inventory"
               element={<Inventory />}
             />
 
-            {/* Analytics */}
+            {/* ANALYTICS */}
             <Route
               path="analytics"
               element={<Analytics />}
             />
 
-            {/* Settings */}
+            {/* SETTINGS */}
             <Route
               path="settings"
               element={<Settings />}
             />
 
-            {/* Order Details */}
-            <Route
-              path="order-details"
-              element={<OrderDetails />}
-            />
           </Route>
         </Route>
 
         {/* =================================================
-            OAUTH
+            OAUTH ROUTES
         ================================================= */}
 
         <Route
@@ -268,6 +299,7 @@ createRoot(document.getElementById("root")!).render(
           path="oauth/failure"
           element={<OAuthFailure />}
         />
+
       </Route>
     </Routes>
   </BrowserRouter>

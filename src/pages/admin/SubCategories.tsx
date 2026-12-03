@@ -16,7 +16,7 @@ import {
   getAllSubCategories,
   getSubCategoryById,
   deleteSubCategory,
-} from "@/services/SubCategoriesService";
+} from "@/services/Admin/SubCategoriesService";
 import toast from "react-hot-toast";
 
 type SubCategory = {

@@ -26,7 +26,7 @@ import {
   getRatingById,
   updateRatingStatus,
   deleteRating,
-} from "@/services/RatingServices";
+} from "@/services/Admin/RatingServices";
 
 import type RatingData from "@/model/RatingData";
 import type { RatingStatus } from "@/model/RatingData";

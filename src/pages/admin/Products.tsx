@@ -23,7 +23,7 @@ import {
   getAllProducts,
   getProductById,
   deleteProduct,
-} from "@/services/ProductsService";
+} from "@/services/Admin/ProductsService";
 
 interface Product {
   id: string | number;
