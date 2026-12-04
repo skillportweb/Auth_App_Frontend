@@ -595,7 +595,7 @@ export default function OrderDetails() {
   };
 
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-stone-50 p-2 text-gray-900 dark:bg-[#08090b] dark:text-white sm:p-3">
+    <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-stone-50  text-gray-900 dark:bg-[#08090b] dark:text-white ">
       <div className="mx-auto w-full min-w-0 max-w-[1500px]">
         {/* ============================ HEADER ============================ */}
 
@@ -1562,7 +1562,7 @@ export default function OrderDetails() {
             aria-modal="true"
             aria-label="Issue refund"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-xl dark:border-white/10 dark:bg-[#0d1017]"
+            className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-4 shadow-xl dark:border-white/10 dark:bg-[#0d1017]"
           >
             <div className="mb-5 flex items-start justify-between">
               <div>
