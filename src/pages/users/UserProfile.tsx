@@ -1,4 +1,3 @@
-
 import { useRef, useState } from "react";
 import useAuth from "@/auth/store";
 import {
@@ -10,9 +9,6 @@ import {
   Pencil,
   Trash2,
   Save,
-  X,
-  Home,
-  BriefcaseBusiness,
   MapPinned,
   ShoppingBag,
   PackageCheck,
@@ -44,43 +40,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 
-type AddressType = "Home" | "Work" | "Other";
-
-interface Address {
-  id: string;
-  fullName: string;
-  phone: string;
-  addressLine1: string;
-  addressLine2: string;
-  landmark: string;
-  city: string;
-  state: string;
-  postalCode: string;
-  country: string;
-  addressType: AddressType;
-  isDefault: boolean;
-}
+import AddressFormModal, {
+  emptyAddress,
+  getAddressIcon,
+  type Address,
+} from "@/pages/users/AddressFormModal.tsx"; 
 
 interface Profile {
   name: string;
   email: string;
   phone: string;
 }
-
-const emptyAddress: Address = {
-  id: "",
-  fullName: "",
-  phone: "",
-  addressLine1: "",
-  addressLine2: "",
-  landmark: "",
-  city: "",
-  state: "",
-  postalCode: "",
-  country: "India",
-  addressType: "Home",
-  isDefault: false,
-};
 
 const primaryButton =
   "bg-[#FF6B00] text-white hover:bg-[#E85D00]";
@@ -98,12 +68,6 @@ const getInitials = (name?: string | null) => {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-};
-
-const getAddressIcon = (type: AddressType) => {
-  if (type === "Home") return Home;
-  if (type === "Work") return BriefcaseBusiness;
-  return MapPin;
 };
 
 /* Reusable profile input - defined outside main component */
@@ -146,37 +110,6 @@ const ProfileField = ({
   </div>
 );
 
-/* Reusable address input - defined outside main component */
-interface AddressFieldProps {
-  label: string;
-  value: string;
-  placeholder?: string;
-  required?: boolean;
-  onChange: (value: string) => void;
-}
-
-const AddressField = ({
-  label,
-  value,
-  placeholder,
-  required = false,
-  onChange,
-}: AddressFieldProps) => (
-  <div className="space-y-2">
-    <Label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-      {label}
-      {required && <span className="text-red-500"> *</span>}
-    </Label>
-
-    <Input
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder={placeholder}
-      className={inputClass}
-    />
-  </div>
-);
-
 const UserProfile = () => {
   const user = useAuth((state) => state.user);
 
@@ -204,7 +137,9 @@ const UserProfile = () => {
 
   const [addresses, setAddresses] = useState<Address[]>([]);
 
-  const [addressForm, setAddressForm] = useState<Address>(emptyAddress);
+  // Modal ko dene wali starting values
+  const [addressInitial, setAddressInitial] =
+    useState<Address>(emptyAddress);
 
   const provider = user?.provider || "LOCAL";
   const isLocalAccount = provider === "LOCAL";
@@ -297,7 +232,7 @@ const UserProfile = () => {
   const openAddAddress = () => {
     setEditingAddressId(null);
 
-    setAddressForm({
+    setAddressInitial({
       ...emptyAddress,
       fullName: profile.name,
       phone: profile.phone,
@@ -309,56 +244,36 @@ const UserProfile = () => {
 
   const openEditAddress = (address: Address) => {
     setEditingAddressId(address.id);
-    setAddressForm({ ...address });
+    setAddressInitial({ ...address });
     setShowAddressForm(true);
   };
 
-  const handleAddressChange = (
-    field: keyof Address,
-    value: string | boolean
-  ) => {
-    setAddressForm((previous) => ({
-      ...previous,
-      [field]: value,
-    }));
+  const closeAddressForm = () => {
+    setShowAddressForm(false);
+    setEditingAddressId(null);
+    setAddressInitial(emptyAddress);
   };
 
-  const handleSaveAddress = () => {
-    const requiredFields = [
-      addressForm.fullName,
-      addressForm.phone,
-      addressForm.addressLine1,
-      addressForm.city,
-      addressForm.state,
-      addressForm.postalCode,
-    ];
-
-    if (requiredFields.some((field) => !field.trim())) {
-      alert("Please fill all required address fields.");
-      return;
-    }
-
+  // Modal validate karke yahan form data bhejta hai
+  const handleSaveAddress = (formData: Address) => {
     let updatedAddresses: Address[];
+    let currentId: string;
 
     if (editingAddressId) {
+      currentId = editingAddressId;
+
       updatedAddresses = addresses.map((address) =>
         address.id === editingAddressId
-          ? { ...addressForm, id: editingAddressId }
+          ? { ...formData, id: editingAddressId }
           : address
       );
     } else {
-      const newAddress = {
-        ...addressForm,
-        id: crypto.randomUUID(),
-      };
+      currentId = crypto.randomUUID();
 
-      updatedAddresses = [...addresses, newAddress];
+      updatedAddresses = [...addresses, { ...formData, id: currentId }];
     }
 
-    const currentId =
-      editingAddressId || updatedAddresses[updatedAddresses.length - 1].id;
-
-    if (addressForm.isDefault) {
+    if (formData.isDefault) {
       updatedAddresses = updatedAddresses.map((address) => ({
         ...address,
         isDefault: address.id === currentId,
@@ -371,9 +286,7 @@ const UserProfile = () => {
     }
 
     setAddresses(updatedAddresses);
-    setShowAddressForm(false);
-    setEditingAddressId(null);
-    setAddressForm(emptyAddress);
+    closeAddressForm();
   };
 
   const handleDeleteAddress = (id: string) => {
@@ -656,10 +569,11 @@ const UserProfile = () => {
                   return (
                     <div
                       key={address.id}
-                      className={`rounded-xl border p-4 ${address.isDefault
+                      className={`rounded-xl border p-4 ${
+                        address.isDefault
                           ? "border-[#FF6B00] bg-orange-50/50 dark:border-orange-500 dark:bg-orange-950/20"
                           : "border-gray-200 dark:border-gray-700"
-                        }`}
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-2">
@@ -883,186 +797,14 @@ const UserProfile = () => {
           </CardContent>
         </Card>
 
-        {/* Address Modal */}
+        {/* Address Modal (separate component) */}
         {showAddressForm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-gray-200 bg-white shadow-xl dark:border-gray-800 dark:bg-gray-900">
-
-              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
-                <div>
-                  <h2 className="text-lg font-bold">
-                    {editingAddressId ? "Edit Address" : "Add New Address"}
-                  </h2>
-
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Enter your delivery address details.
-                  </p>
-                </div>
-
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setShowAddressForm(false)}
-                  aria-label="Close address form"
-                >
-                  <X className="h-5 w-5" />
-                </Button>
-              </div>
-
-              <div className="space-y-5 p-5">
-                <div className="space-y-2">
-                  <Label>Address Type</Label>
-
-                  <div className="grid grid-cols-3 gap-3">
-                    {(["Home", "Work", "Other"] as AddressType[]).map(
-                      (type) => {
-                        const Icon = getAddressIcon(type);
-
-                        return (
-                          <button
-                            key={type}
-                            type="button"
-                            onClick={() =>
-                              handleAddressChange("addressType", type)
-                            }
-                            className={`flex items-center justify-center gap-2 rounded-lg border p-3 text-sm font-medium transition-colors ${addressForm.addressType === type
-                                ? "border-[#FF6B00] bg-orange-50 text-[#E85D00] dark:border-orange-500 dark:bg-orange-950/40 dark:text-orange-300"
-                                : "border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
-                              }`}
-                          >
-                            <Icon className="h-4 w-4" />
-                            {type}
-                          </button>
-                        );
-                      }
-                    )}
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <AddressField
-                    label="Full Name"
-                    value={addressForm.fullName}
-                    placeholder="Enter full name"
-                    required
-                    onChange={(value) =>
-                      handleAddressChange("fullName", value)
-                    }
-                  />
-
-                  <AddressField
-                    label="Phone Number"
-                    value={addressForm.phone}
-                    placeholder="Enter phone number"
-                    required
-                    onChange={(value) =>
-                      handleAddressChange("phone", value)
-                    }
-                  />
-
-                  <div className="sm:col-span-2">
-                    <AddressField
-                      label="Address Line 1"
-                      value={addressForm.addressLine1}
-                      placeholder="House no, building, street"
-                      required
-                      onChange={(value) =>
-                        handleAddressChange("addressLine1", value)
-                      }
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <AddressField
-                      label="Address Line 2"
-                      value={addressForm.addressLine2}
-                      placeholder="Area, colony, locality"
-                      onChange={(value) =>
-                        handleAddressChange("addressLine2", value)
-                      }
-                    />
-                  </div>
-
-                  <AddressField
-                    label="Landmark"
-                    value={addressForm.landmark}
-                    placeholder="Nearby landmark"
-                    onChange={(value) =>
-                      handleAddressChange("landmark", value)
-                    }
-                  />
-
-                  <AddressField
-                    label="City"
-                    value={addressForm.city}
-                    placeholder="Enter city"
-                    required
-                    onChange={(value) =>
-                      handleAddressChange("city", value)
-                    }
-                  />
-
-                  <AddressField
-                    label="State"
-                    value={addressForm.state}
-                    placeholder="Enter state"
-                    required
-                    onChange={(value) =>
-                      handleAddressChange("state", value)
-                    }
-                  />
-
-                  <AddressField
-                    label="Postal Code"
-                    value={addressForm.postalCode}
-                    placeholder="Enter PIN code"
-                    required
-                    onChange={(value) =>
-                      handleAddressChange("postalCode", value)
-                    }
-                  />
-
-                  <AddressField
-                    label="Country"
-                    value={addressForm.country}
-                    placeholder="Enter country"
-                    onChange={(value) =>
-                      handleAddressChange("country", value)
-                    }
-                  />
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={addressForm.isDefault}
-                    onChange={(event) =>
-                      handleAddressChange("isDefault", event.target.checked)
-                    }
-                    className="h-4 w-4 accent-[#FF6B00]"
-                  />
-                  Set as default delivery address
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-3 border-t border-gray-200 p-5 dark:border-gray-800">
-                <Button
-                  variant="outline"
-                  onClick={() => setShowAddressForm(false)}
-                >
-                  Cancel
-                </Button>
-
-                <Button
-                  onClick={handleSaveAddress}
-                  className={`gap-2 ${primaryButton}`}
-                >
-                  <Save className="h-4 w-4" />
-                  Save Address
-                </Button>
-              </div>
-            </div>
-          </div>
+          <AddressFormModal
+            initialValues={addressInitial}
+            isEditing={Boolean(editingAddressId)}
+            onSave={handleSaveAddress}
+            onClose={closeAddressForm}
+          />
         )}
       </main>
     </div>

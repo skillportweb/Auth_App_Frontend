@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
   ShoppingCart,
@@ -539,11 +539,10 @@ const UserHome = () => {
                 <button
                   key={category.name}
                   onClick={() => setSelectedCategory(category.name)}
-                  className={`flex min-w-fit cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition-all duration-200 ${
-                    active
+                  className={`flex min-w-fit cursor-pointer items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-medium transition-all duration-200 ${active
                       ? "border-orange-500 bg-orange-500 text-white shadow-md shadow-orange-500/30"
                       : "border-gray-200 bg-white text-gray-700 hover:border-orange-300 hover:bg-orange-50 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
-                  }`}
+                    }`}
                 >
                   <span className="text-lg">{category.emoji}</span>
                   {category.name}
@@ -623,11 +622,10 @@ const UserHome = () => {
                       aria-label="Toggle wishlist"
                     >
                       <Heart
-                        className={`h-4 w-4 ${
-                          isFavorite
+                        className={`h-4 w-4 ${isFavorite
                             ? "fill-red-500 text-red-500"
                             : "text-gray-600 dark:text-gray-300"
-                        }`}
+                          }`}
                       />
                     </button>
 
@@ -743,15 +741,13 @@ const UserHome = () => {
       {/* ================= CART DRAWER ================= */}
       <div
         onClick={() => setCartOpen(false)}
-        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${
-          cartOpen ? "opacity-100" : "pointer-events-none opacity-0"
-        }`}
+        className={`fixed inset-0 z-40 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${cartOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
       />
 
       <aside
-        className={`fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${
-          cartOpen ? "translate-x-0" : "translate-x-full"
-        }`}
+        className={`fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${cartOpen ? "translate-x-0" : "translate-x-full"
+          }`}
       >
         <div className="flex items-center justify-between border-b border-gray-200 p-5 dark:border-gray-800">
           <div>
@@ -852,12 +848,13 @@ const UserHome = () => {
               <span>{inr(cartTotal)}</span>
             </div>
 
-            <Button
-              onClick={() => toast.success("Checkout coming soon!")}
-              className="w-full cursor-pointer rounded-xl bg-orange-500 py-6 text-base font-semibold text-white hover:bg-orange-600"
+            <Link
+              to="/user/payment"
+              onClick={() => setCartOpen(false)}
+              className="block w-full rounded-xl bg-orange-500 py-3 text-center text-base font-semibold text-white transition hover:bg-orange-600"
             >
               Proceed to Checkout
-            </Button>
+            </Link>
           </div>
         )}
       </aside>

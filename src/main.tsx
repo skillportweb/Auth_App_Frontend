@@ -50,6 +50,10 @@ import Analytics from "./pages/admin/Analytics.tsx";
 import Settings from "./pages/admin/Settings.tsx";
 
 import useAuth from "@/auth/store";
+import Payment from "./pages/users/Order/Payment.tsx";
+import OrderSuccess from "./pages/users/Order/OrderSuccess.tsx";
+import MyOrders from "./pages/users/Order/MyOrders.tsx";
+import UserOrderDetails from "./pages/users/Order/UserOrderDetails.tsx";
 
 /* =========================================================
    ADMIN GUARD
@@ -58,10 +62,10 @@ import useAuth from "@/auth/store";
 const AdminRoute = () => {
   const user = useAuth((state) => state.user) as
     | {
-        roles?: {
-          name: string;
-        }[];
-      }
+      roles?: {
+        name: string;
+      }[];
+    }
     | null;
 
   if (!user) {
@@ -86,10 +90,10 @@ const AdminRoute = () => {
 const UserRoute = () => {
   const user = useAuth((state) => state.user) as
     | {
-        roles?: {
-          name: string;
-        }[];
-      }
+      roles?: {
+        name: string;
+      }[];
+    }
     | null;
 
   if (!user) {
@@ -149,7 +153,18 @@ createRoot(document.getElementById("root")!).render(
             element={<ProductDetails />}
           />
 
+          <Route path="/user/payment"
+            element={<Payment />} />
+
+          <Route path="/user/order-success"
+            element={<OrderSuccess />} />
+
+          <Route path="/user/orders"
+            element={<MyOrders />} />
         </Route>
+
+        <Route path="/user/userorderdetails" 
+        element={<UserOrderDetails />} />
 
         {/* =================================================
             ADMIN ROUTES
