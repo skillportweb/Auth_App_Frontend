@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { getOrderById, updateOrderStatus } from "@/services/Admin/OrderService";
 import {
   ArrowLeft,
   Package,
@@ -57,7 +58,7 @@ type PaymentStatus =
   | "Refunded";
 
 interface OrderItem {
-  id: number;
+  id: string | number;
   name: string;
   sku: string;
   image: string;
@@ -87,78 +88,13 @@ interface Address {
   country: string;
 }
 
-const ORDER = {
-  id: "ORD-1001",
-  date: "07 Oct 2026",
-  time: "10:30 AM",
-  paymentMethod: "UPI",
-  transactionId: "TXN-7845123690",
-  customer: {
-    name: "Rahul Sharma",
-    email: "rahul@example.com",
-    phone: "+91 98765 43210",
-  },
+const EMPTY_ADDRESS: Address = {
+  name: "", phone: "", address: "", city: "", state: "", pincode: "", country: "",
 };
-
-const INITIAL_ADDRESS: Address = {
-  name: "Rahul Sharma",
-  phone: "+91 98765 43210",
-  address: "House No. 24, Sector 15",
-  city: "Noida",
-  state: "Uttar Pradesh",
-  pincode: "201301",
-  country: "India",
-};
-
-const INITIAL_ITEMS: OrderItem[] = [
-  {
-    id: 1,
-    name: "Premium Almonds",
-    sku: "ALMOND-001",
-    image:
-      "https://images.unsplash.com/photo-1508061253366-f7da158b6d46?w=200",
-    price: 1000,
-    quantity: 1,
-  },
-  {
-    id: 2,
-    name: "Pure Mustard Oil",
-    sku: "OIL-001",
-    image:
-      "https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?w=200",
-    price: 999,
-    quantity: 1,
-  },
-  {
-    id: 3,
-    name: "Pure Cow Ghee",
-    sku: "GHEE-001",
-    image:
-      "https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=200",
-    price: 500,
-    quantity: 1,
-  },
-];
-
-const INITIAL_HISTORY: HistoryEntry[] = [
-  { title: "Pending", at: "07 Oct, 10:30 AM", note: "Order placed by customer" },
-  { title: "Confirmed", at: "07 Oct, 11:05 AM", note: "Payment verified" },
-  { title: "Processing", at: "07 Oct, 04:20 PM", note: "Packed at warehouse" },
-  { title: "Shipped", at: "08 Oct, 09:10 AM", note: "Handed to courier" },
-  { title: "Out for Delivery", at: "10 Oct, 08:45 AM" },
-  { title: "Delivered", at: "10 Oct, 01:15 PM", note: "Received by customer" },
-];
 
 const statusOptions: OrderStatus[] = [
-  "Pending",
-  "Confirmed",
-  "Processing",
-  "Shipped",
-  "Out for Delivery",
-  "Delivered",
-  "Cancelled",
-  "Returned",
-  "Refunded",
+  "Pending", "Confirmed", "Processing", "Shipped", "Out for Delivery",
+  "Delivered", "Cancelled", "Returned", "Refunded",
 ];
 
 const statusSteps: OrderStatus[] = [
@@ -360,35 +296,42 @@ function Field({
   );
 }
 
+const toUiStatus = (value: unknown): OrderStatus => {
+  const normalized = String(value ?? "PENDING").replaceAll("_", " ").toLowerCase();
+  const found = statusOptions.find((item) => item.toLowerCase() === normalized);
+  return found ?? "Pending";
+};
+
+const formatDateTime = (value?: string | null) => {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} at ${date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
 /* ------------------------------------------------------------------ */
 /* Page                                                                */
 /* ------------------------------------------------------------------ */
 
 export default function OrderDetails() {
-  /* ---- order data ---- */
-  const [items, setItems] = useState<OrderItem[]>(INITIAL_ITEMS);
-  const [address, setAddress] = useState<Address>(INITIAL_ADDRESS);
-  const [discount, setDiscount] = useState(100);
-  const [shipping, setShipping] = useState(50);
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("Paid");
+  const location = useLocation();
+  const orderId = useMemo(() => new URLSearchParams(location.search).get("id"), [location.search]);
+  const [order, setOrder] = useState<any>(null);
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
+
+  /* ---- order data from GET /admin/orders/{orderId} ---- */
+  const [items, setItems] = useState<OrderItem[]>([]);
+  const [address, setAddress] = useState<Address>(EMPTY_ADDRESS);
+  const [discount, setDiscount] = useState(0);
+  const [shipping, setShipping] = useState(0);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("Pending");
   const [refunded, setRefunded] = useState(0);
-
-  const [tracking, setTracking] = useState({
-    courier: "Delhivery",
-    awb: "DLV784512369",
-    eta: "2026-10-10",
-  });
-
-  const [status, setStatus] = useState<OrderStatus>("Delivered");
-  const [savedStatus, setSavedStatus] = useState<OrderStatus>("Delivered");
-  const [history, setHistory] = useState<HistoryEntry[]>(INITIAL_HISTORY);
-  const [notes, setNotes] = useState<AdminNote[]>([
-    {
-      id: 1,
-      text: "Customer asked for gift wrapping. Packed with a card.",
-      at: "07 Oct, 03:50 PM",
-    },
-  ]);
+  const [tracking, setTracking] = useState({ courier: "", awb: "", eta: "" });
+  const [status, setStatus] = useState<OrderStatus>("Pending");
+  const [savedStatus, setSavedStatus] = useState<OrderStatus>("Pending");
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [notes, setNotes] = useState<AdminNote[]>([]);
 
   /* ---- ui state ---- */
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "warn" } | null>(null);
@@ -398,7 +341,7 @@ export default function OrderDetails() {
   const [cancelReason, setCancelReason] = useState(cancelReasons[0]);
 
   const [editingAddress, setEditingAddress] = useState(false);
-  const [addressDraft, setAddressDraft] = useState<Address>(INITIAL_ADDRESS);
+  const [addressDraft, setAddressDraft] = useState<Address>(EMPTY_ADDRESS);
 
   const [editingTracking, setEditingTracking] = useState(false);
   const [trackingDraft, setTrackingDraft] = useState(tracking);
@@ -414,22 +357,142 @@ export default function OrderDetails() {
   const [refundReason, setRefundReason] = useState(refundReasons[0]);
 
   useEffect(() => {
+    let active = true;
+    const loadOrder = async () => {
+      if (!orderId) {
+        setPageError("Order ID is missing from the URL.");
+        setPageLoading(false);
+        return;
+      }
+      try {
+        setPageLoading(true);
+        setPageError("");
+        const response = await getOrderById(orderId);
+        const responseBody: any = response as any;
+        const raw: any =
+          responseBody?.data?.data ??
+          responseBody?.data ??
+          responseBody?.result ??
+          responseBody;
+
+        if (!active) return;
+
+        const read = (source: any, ...keys: string[]) => {
+          for (const key of keys) {
+            const value = key.split(".").reduce(
+              (current: any, part: string) => current?.[part],
+              source
+            );
+            if (value !== undefined && value !== null && value !== "") return value;
+          }
+          return undefined;
+        };
+
+        const rawItems = read(raw, "items", "orderItems", "products");
+        const normalizedItems: OrderItem[] = Array.isArray(rawItems)
+          ? rawItems.map((item: any, index: number) => ({
+              id: String(read(item, "orderItemId", "id") ?? index + 1),
+              name: String(read(item, "productName", "product.name", "name") ?? "Product"),
+              sku: String(read(item, "productSku", "product.sku", "sku") ?? ""),
+              image: String(read(item, "productImage", "imageUrl", "product.imageUrl", "product.image", "image") ?? ""),
+              price: Number(read(item, "unitPrice", "price") ?? 0),
+              quantity: Number(read(item, "quantity", "qty") ?? 0),
+            }))
+          : [];
+
+        const shippingAddress = read(raw, "shippingAddress", "deliveryAddress", "address");
+        const addressObject = typeof shippingAddress === "string"
+          ? { address: shippingAddress }
+          : shippingAddress ?? {};
+
+        const nextStatus = toUiStatus(read(raw, "status", "orderStatus"));
+        const paymentStatusValue = read(raw, "paymentStatus", "payment.status");
+        const normalizedPaymentStatus = String(paymentStatusValue ?? "Pending")
+          .replaceAll("_", " ")
+          .replace(/\\b\\w/g, (letter: string) => letter.toUpperCase()) as PaymentStatus;
+
+        const normalizedOrder = {
+          ...raw,
+          id: read(raw, "id", "orderId") ?? orderId,
+          orderNumber: read(raw, "orderNumber", "orderNo") ?? read(raw, "id", "orderId") ?? orderId,
+          customerName: read(raw, "customerName", "customer.name", "user.name", "userName") ?? "",
+          customerEmail: read(raw, "customerEmail", "customer.email", "user.email", "email") ?? "",
+          customerPhone: read(raw, "customerPhone", "customer.phone", "user.phone", "phone") ?? "",
+          paymentMethod: read(raw, "paymentMethod", "payment.method") ?? "",
+          paymentStatus: paymentStatusValue ?? "",
+          transactionId: read(raw, "transactionId", "payment.transactionId", "paymentId") ?? "",
+          subtotal: read(raw, "subtotal", "subTotal"),
+          discountAmount: read(raw, "discountAmount", "discount"),
+          shippingAmount: read(raw, "shippingAmount", "shippingCharge", "shipping"),
+          taxAmount: read(raw, "taxAmount", "tax"),
+          totalAmount: read(raw, "totalAmount", "grandTotal", "total"),
+        };
+
+        setOrder(normalizedOrder);
+        setStatus(nextStatus);
+        setSavedStatus(nextStatus);
+        setHistory(
+          read(raw, "statusHistory", "history", "timeline") instanceof Array
+            ? read(raw, "statusHistory", "history", "timeline").map((entry: any) => ({
+                title: String(read(entry, "status", "newStatus") ?? "Status updated").replaceAll("_", " "),
+                at: formatDateTime(read(entry, "createdAt", "changedAt", "timestamp", "updatedAt")),
+                note: String(read(entry, "remarks", "note", "comment") ?? ""),
+              }))
+            : read(raw, "createdAt", "orderDate")
+              ? [{ title: "Order placed", at: formatDateTime(read(raw, "createdAt", "orderDate")), note: "Order created" }]
+              : []
+        );
+        setDiscount(Number(normalizedOrder.discountAmount ?? 0));
+        setShipping(Number(normalizedOrder.shippingAmount ?? 0));
+        setPaymentStatus(normalizedPaymentStatus);
+        setItems(normalizedItems);
+
+        if (shippingAddress) {
+          const addressLines = [
+            read(addressObject, "addressLine1", "line1", "address", "street"),
+            read(addressObject, "addressLine2", "line2", "landmark"),
+          ].filter(Boolean);
+          setAddress({
+            name: String(read(addressObject, "fullName", "name", "recipientName") ?? normalizedOrder.customerName),
+            phone: String(read(addressObject, "phone", "phoneNumber", "mobile") ?? normalizedOrder.customerPhone),
+            address: addressLines.join(", "),
+            city: String(read(addressObject, "city") ?? ""),
+            state: String(read(addressObject, "state") ?? ""),
+            pincode: String(read(addressObject, "pincode", "postalCode", "zipCode") ?? ""),
+            country: String(read(addressObject, "country") ?? ""),
+          });
+        } else {
+          setAddress(EMPTY_ADDRESS);
+        }
+      } catch (error) {
+        console.error("Failed to load order details:", error);
+        if (active) setPageError("Unable to load this order. Please check the order ID and try again.");
+      } finally {
+        if (active) setPageLoading(false);
+      }
+    };
+    loadOrder();
+    return () => { active = false; };
+  }, [orderId]);
+
+  useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
   /* ---- derived values ---- */
-  const { subtotal, tax, total, itemCount } = useMemo(() => {
-    const sub = items.reduce((s, i) => s + i.price * i.quantity, 0);
-    const taxValue = Math.round(sub * 0.1);
-    return {
-      subtotal: sub,
-      tax: taxValue,
-      total: sub - discount + shipping + taxValue,
-      itemCount: items.reduce((s, i) => s + i.quantity, 0),
-    };
-  }, [items, discount, shipping]);
+  const { subtotal, tax, total, itemCount } = useMemo(() => ({
+    subtotal: Number(order?.subtotal ?? items.reduce((sum, item) => sum + item.price * item.quantity, 0)),
+    tax: Number(order?.taxAmount ?? 0),
+    total: Number(order?.totalAmount ?? (
+      Number(order?.subtotal ?? items.reduce((sum, item) => sum + item.price * item.quantity, 0)) -
+      Number(order?.discountAmount ?? 0) +
+      Number(order?.shippingAmount ?? 0) +
+      Number(order?.taxAmount ?? 0)
+    )),
+    itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+  }), [order, items]);
 
   const refundable = Math.max(total - refunded, 0);
   const itemsEditable = ["Pending", "Confirmed", "Processing"].includes(
@@ -451,18 +514,22 @@ export default function OrderDetails() {
     setToast({ text, tone });
 
   /* ---- status ---- */
-  const applyStatus = () => {
-    const parts = [
-      status === "Cancelled" ? `Reason: ${cancelReason}` : "",
-      statusNote.trim(),
-      notifyCustomer ? "Customer notified" : "",
-    ].filter(Boolean);
-
-    setSavedStatus(status);
-    log(status, parts.join(" · ") || "Updated by admin");
-    setStatusNote("");
-    setConfirmCancel(false);
-    notify(`Order status changed to ${status}.`);
+  const applyStatus = async () => {
+    if (!orderId) return;
+    try {
+      const backendStatus = status.toUpperCase().replaceAll(" ", "_");
+      const remarks = [statusNote.trim(), status === "Cancelled" ? `Reason: ${cancelReason}` : ""].filter(Boolean).join(" · ") || `Order status updated to ${backendStatus}`;
+      await updateOrderStatus(orderId, { status: backendStatus as any, remarks } as any);
+      setSavedStatus(status);
+      setOrder((previous: any) => previous ? { ...previous, status: backendStatus } : previous);
+      log(status, remarks);
+      setStatusNote("");
+      setConfirmCancel(false);
+      notify(`Order status changed to ${status}.`);
+    } catch (error) {
+      console.error("Failed to update order status:", error);
+      notify("Unable to update order status.", "warn");
+    }
   };
 
   const handleSaveStatus = () => {
@@ -483,7 +550,7 @@ export default function OrderDetails() {
   };
 
   /* ---- items ---- */
-  const changeQty = (id: number, delta: number) => {
+  const changeQty = (id: string | number, delta: number) => {
     setItems((prev) =>
       prev.map((i) =>
         i.id === id ? { ...i, quantity: Math.max(1, i.quantity + delta) } : i
@@ -590,9 +657,21 @@ export default function OrderDetails() {
     setNotes((prev) => prev.filter((n) => n.id !== id));
 
   const sendInvoice = () => {
-    log("Invoice sent", `Emailed to ${ORDER.customer.email}`);
-    notify(`Invoice emailed to ${ORDER.customer.email}.`);
+    notify("Invoice email API is not connected yet.", "warn");
   };
+
+  if (pageLoading) {
+    return <div className="p-8 text-center text-sm text-gray-500">Loading order details...</div>;
+  }
+
+  if (pageError || !order) {
+    return (
+      <div className="mx-auto max-w-xl p-8 text-center">
+        <p className="text-sm font-semibold text-red-500">{pageError || "Order not found."}</p>
+        <Link to="/admin/orders" className="mt-4 inline-flex items-center gap-2 text-sm text-orange-500"><ArrowLeft size={16} /> Back to Orders</Link>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-stone-50  text-gray-900 dark:bg-[#08090b] dark:text-white ">
@@ -608,7 +687,7 @@ export default function OrderDetails() {
           </Link>
           <ChevronRight size={12} />
           <span className="font-medium text-gray-700 dark:text-gray-300">
-            {ORDER.id}
+            {order?.orderNumber ?? order?.id ?? orderId ?? "Order"}
           </span>
         </nav>
 
@@ -616,13 +695,13 @@ export default function OrderDetails() {
           <div>
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
-                Order {ORDER.id}
+                Order {order?.orderNumber ?? order?.id ?? orderId ?? "Order"}
               </h1>
-              <CopyButton value={ORDER.id} label="order ID" />
+              <CopyButton value={order?.orderNumber ?? order?.id ?? orderId ?? "Order"} label="order ID" />
               <StatusBadge status={savedStatus} />
             </div>
             <p className="mt-2 text-xs text-gray-500">
-              Placed on {ORDER.date} at {ORDER.time} by {ORDER.customer.name}
+              Placed on {formatDateTime(order?.createdAt)} by {order?.customerName || "Customer"}
             </p>
           </div>
 
@@ -701,7 +780,7 @@ export default function OrderDetails() {
               label: "Items",
               value: `${itemCount} ${itemCount === 1 ? "item" : "items"}`,
             },
-            { label: "Payment", value: `${paymentStatus} · ${ORDER.paymentMethod}` },
+            { label: "Payment", value: order?.paymentStatus || "Not provided by current API" },
             { label: "Deliver to", value: `${address.city}, ${address.pincode}` },
           ].map((stat) => (
             <div
@@ -856,7 +935,7 @@ export default function OrderDetails() {
                     className="mt-3 space-y-3 rounded-xl border border-red-500/20 bg-red-500/5 p-4 print:hidden"
                   >
                     <p className="text-xs text-red-600 dark:text-red-400">
-                      Cancel order {ORDER.id}? Stock will be released and the
+                      Cancel order {order?.orderNumber ?? order?.id ?? orderId ?? "Order"}? Stock will be released and the
                       customer will be notified.
                     </p>
                     <Field label="Cancellation reason">
@@ -923,12 +1002,11 @@ export default function OrderDetails() {
                     key={item.id}
                     className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3"
                   >
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      loading="lazy"
-                      className="h-14 w-14 rounded-xl object-cover"
-                    />
+                    {item.image ? (
+                      <img src={item.image} alt={item.name} loading="lazy" className="h-14 w-14 rounded-xl object-cover" />
+                    ) : (
+                      <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-gray-100 text-gray-400 dark:bg-white/5"><Package size={20} /></div>
+                    )}
 
                     <div className="min-w-[140px] flex-1">
                       <p className="text-[13px] font-semibold">{item.name}</p>
@@ -996,21 +1074,21 @@ export default function OrderDetails() {
               >
                 <div className="space-y-4">
                   <p className="text-sm font-semibold">
-                    {ORDER.customer.name}
+                    {order?.customerName ?? "Not available"}
                   </p>
                   <a
-                    href={`mailto:${ORDER.customer.email}`}
+                    href={`mailto:${(order?.customerEmail || "")}`}
                     className="flex items-center gap-2.5 text-sm text-gray-600 hover:text-orange-500 dark:text-gray-300"
                   >
                     <Mail size={15} className="text-gray-400" />
-                    {ORDER.customer.email}
+                    {(order?.customerEmail || "")}
                   </a>
                   <a
-                    href={`tel:${ORDER.customer.phone.replace(/\s/g, "")}`}
+                    href={`tel:${""}`}
                     className="flex items-center gap-2.5 text-sm text-gray-600 hover:text-orange-500 dark:text-gray-300"
                   >
                     <Phone size={15} className="text-gray-400" />
-                    {ORDER.customer.phone}
+                    {"Not available from current API"}
                   </a>
                 </div>
               </Card>
@@ -1131,6 +1209,9 @@ export default function OrderDetails() {
                   </div>
                 ) : (
                   <address className="space-y-1 text-sm not-italic text-gray-600 dark:text-gray-300">
+                    {!address.name && !address.address && !address.city && (
+                      <p>Shipping address is not included in the current order details API.</p>
+                    )}
                     <p className="font-semibold text-gray-900 dark:text-white">
                       {address.name}
                     </p>
@@ -1322,7 +1403,7 @@ export default function OrderDetails() {
                     <Wallet size={14} />
                     Method
                   </dt>
-                  <dd className="font-semibold">{ORDER.paymentMethod}</dd>
+                  <dd className="font-semibold">{order?.paymentMethod || "Not provided by current API"}</dd>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
@@ -1338,10 +1419,10 @@ export default function OrderDetails() {
                   <div className="min-w-0">
                     <dt className="text-[11px] text-gray-500">Transaction ID</dt>
                     <dd className="mt-0.5 break-all font-mono text-xs font-medium">
-                      {ORDER.transactionId}
+                      {order?.paymentStatus || "Not provided by current API"}
                     </dd>
                   </div>
-                  <CopyButton value={ORDER.transactionId} label="transaction ID" />
+                  {order?.transactionId ? <CopyButton value={String(order.transactionId)} label="transaction ID" /> : null}
                 </div>
               </dl>
 
@@ -1569,7 +1650,7 @@ export default function OrderDetails() {
                 <h3 className="text-sm font-semibold">Issue refund</h3>
                 <p className="mt-1 text-xs text-gray-500">
                   Up to {formatPrice(refundable)} can be refunded to the
-                  original payment method ({ORDER.paymentMethod}).
+                  original payment method ({"Not available from current API"}).
                 </p>
               </div>
               <button
