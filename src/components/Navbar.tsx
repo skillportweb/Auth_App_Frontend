@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ComponentType,
+    type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -20,14 +27,13 @@ import {
     User as UserIcon,
     X,
 } from "lucide-react";
-import logo from "../assets/logo/logo1.png";
 
+import logo from "../assets/logo/logo1.png";
 import { Button } from "./ui/button";
 import useAuth from "@/auth/store";
 
-
 /* =====================================================
-   CART PRODUCTS — DUMMY DATA (baad me API se replace karna)
+   CART PRODUCTS — DUMMY DATA
 ====================================================== */
 
 interface CartProduct {
@@ -50,9 +56,8 @@ const dummyProducts: CartProduct[] = [
     { id: 8, name: "Salted Almonds", weight: "250g", price: 469, oldPrice: 569, emoji: "🌰" },
 ];
 
-// Dummy list me id na ho to placeholder, taaki badge aur drawer ka count match kare
 const getProduct = (id: number): CartProduct =>
-    dummyProducts.find((p) => p.id === id) ?? {
+    dummyProducts.find((product) => product.id === id) ?? {
         id,
         name: `Product #${id}`,
         weight: "250g",
@@ -61,14 +66,54 @@ const getProduct = (id: number): CartProduct =>
         emoji: "🥜",
     };
 
-/* ================= GLASS PILL (box around logo & icons) ================= */
-
-const pill = "rounded-full backdrop-blur-xl";
-
-const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+const inr = (amount: number) =>
+    `₹${amount.toLocaleString("en-IN")}`;
 
 /* =====================================================
-   NOTIFICATIONS — DUMMY DATA (baad me API se replace karna)
+   SAFE CART STORAGE
+====================================================== */
+
+type CartMap = Record<number, number>;
+
+const readCart = (): CartMap => {
+    try {
+        if (typeof window === "undefined") return {};
+
+        const storedCart = localStorage.getItem("cart");
+
+        if (!storedCart) return {};
+
+        const parsed: unknown = JSON.parse(storedCart);
+
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            return {};
+        }
+
+        const validCart: CartMap = {};
+
+        Object.entries(parsed).forEach(([id, quantity]) => {
+            const productId = Number(id);
+            const qty = Number(quantity);
+
+            if (
+                Number.isFinite(productId) &&
+                productId > 0 &&
+                Number.isInteger(qty) &&
+                qty > 0
+            ) {
+                validCart[productId] = qty;
+            }
+        });
+
+        return validCart;
+    } catch (error) {
+        console.error("Unable to read cart:", error);
+        return {};
+    }
+};
+
+/* =====================================================
+   NOTIFICATIONS
 ====================================================== */
 
 type NotificationType = "order" | "delivery" | "offer" | "wishlist";
@@ -135,7 +180,7 @@ const dummyNotifications: AppNotification[] = [
 
 const typeStyle: Record<
     NotificationType,
-    { icon: React.ComponentType<{ className?: string }>; tone: string }
+    { icon: ComponentType<{ className?: string }>; tone: string }
 > = {
     order: {
         icon: Package,
@@ -155,7 +200,25 @@ const typeStyle: Record<
     },
 };
 
-/* ================= NOTIFICATION MODAL ================= */
+/* =====================================================
+   PORTAL HELPER
+====================================================== */
+
+const getPortalTarget = () =>
+    typeof document !== "undefined" ? document.body : null;
+
+/* =====================================================
+   NOTIFICATION MODAL
+====================================================== */
+
+interface NotificationModalProps {
+    open: boolean;
+    onClose: () => void;
+    notifications: AppNotification[];
+    onRead: (id: number) => void;
+    onReadAll: () => void;
+    onClear: () => void;
+}
 
 const NotificationModal = ({
     open,
@@ -164,31 +227,31 @@ const NotificationModal = ({
     onRead,
     onReadAll,
     onClear,
-}: {
-    open: boolean;
-    onClose: () => void;
-    notifications: AppNotification[];
-    onRead: (id: number) => void;
-    onReadAll: () => void;
-    onClear: () => void;
-}) => {
-    const unread = notifications.filter((n) => !n.read).length;
+}: NotificationModalProps) => {
+    const unread = notifications.filter((notification) => !notification.read).length;
+    const portalTarget = getPortalTarget();
 
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") onClose();
         };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
+
+        document.addEventListener("keydown", handleKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+        };
     }, [open, onClose]);
 
-    // Portal: navbar ke backdrop-blur se bahar render hota hai, taaki overlay poori screen cover kare
+    if (!portalTarget) return null;
+
     return createPortal(
         <AnimatePresence>
             {open && (
                 <motion.div
-                    key="notif-overlay"
+                    key="notification-overlay"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -204,17 +267,17 @@ const NotificationModal = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -16, scale: 0.97 }}
                         transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(event) => event.stopPropagation()}
                         className="flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-gray-200 bg-white shadow-2xl dark:border-gray-800 dark:bg-gray-900"
                     >
                         <div className="h-1 w-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500" />
 
-                        {/* Header */}
                         <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
                             <div className="flex items-center gap-3">
                                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-orange-100 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400">
                                     <Bell className="h-5 w-5" />
                                 </span>
+
                                 <div>
                                     <h2 className="text-lg font-bold text-gray-900 dark:text-white">
                                         Notifications
@@ -228,6 +291,7 @@ const NotificationModal = ({
                             </div>
 
                             <button
+                                type="button"
                                 onClick={onClose}
                                 aria-label="Close notifications"
                                 className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
@@ -236,21 +300,22 @@ const NotificationModal = ({
                             </button>
                         </div>
 
-                        {/* Actions */}
                         {notifications.length > 0 && (
                             <div className="flex items-center justify-between border-y border-gray-100 px-5 py-2 dark:border-gray-800">
                                 <button
+                                    type="button"
                                     onClick={onReadAll}
                                     disabled={unread === 0}
-                                    className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-orange-600 transition-colors hover:text-orange-700 disabled:cursor-not-allowed disabled:text-gray-400 dark:text-orange-400"
+                                    className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-orange-600 hover:text-orange-700 disabled:cursor-not-allowed disabled:text-gray-400 dark:text-orange-400"
                                 >
                                     <CheckCheck className="h-4 w-4" />
                                     Mark all as read
                                 </button>
 
                                 <button
+                                    type="button"
                                     onClick={onClear}
-                                    className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-gray-500 transition-colors hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
+                                    className="flex cursor-pointer items-center gap-1.5 text-sm font-medium text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400"
                                 >
                                     <Trash2 className="h-4 w-4" />
                                     Clear all
@@ -258,57 +323,65 @@ const NotificationModal = ({
                             </div>
                         )}
 
-                        {/* List */}
                         <div className="flex-1 overflow-y-auto">
                             {notifications.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
                                     <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 text-gray-400 dark:bg-gray-800">
                                         <BellOff className="h-7 w-7" />
                                     </span>
+
                                     <p className="font-semibold text-gray-900 dark:text-white">
                                         Koi notification nahi
                                     </p>
+
                                     <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                                         Order aur offers ke updates yahan dikhenge.
                                     </p>
                                 </div>
                             ) : (
                                 <ul className="divide-y divide-gray-100 dark:divide-gray-800">
-                                    {notifications.map((n) => {
-                                        const { icon: Icon, tone } = typeStyle[n.type];
+                                    {notifications.map((notification) => {
+                                        const {
+                                            icon: Icon,
+                                            tone,
+                                        } = typeStyle[notification.type];
 
                                         return (
-                                            <li key={n.id}>
+                                            <li key={notification.id}>
                                                 <button
-                                                    onClick={() => onRead(n.id)}
-                                                    className={`flex w-full cursor-pointer items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-gray-50 dark:hover:bg-white/5 ${!n.read
+                                                    type="button"
+                                                    onClick={() => onRead(notification.id)}
+                                                    className={`flex w-full cursor-pointer items-start gap-3 px-5 py-4 text-left transition-colors hover:bg-gray-50 dark:hover:bg-white/5 ${
+                                                        !notification.read
                                                             ? "bg-orange-50/60 dark:bg-orange-500/5"
                                                             : ""
-                                                        }`}
+                                                    }`}
                                                 >
-                                                    <span
-                                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}
-                                                    >
+                                                    <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>
                                                         <Icon className="h-5 w-5" />
                                                     </span>
 
                                                     <div className="min-w-0 flex-1">
                                                         <div className="flex items-start justify-between gap-2">
-                                                            <p
-                                                                className={`text-sm text-gray-900 dark:text-white ${!n.read ? "font-semibold" : "font-medium"
-                                                                    }`}
-                                                            >
-                                                                {n.title}
+                                                            <p className={`text-sm text-gray-900 dark:text-white ${
+                                                                !notification.read
+                                                                    ? "font-semibold"
+                                                                    : "font-medium"
+                                                            }`}>
+                                                                {notification.title}
                                                             </p>
-                                                            {!n.read && (
+
+                                                            {!notification.read && (
                                                                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-orange-500" />
                                                             )}
                                                         </div>
+
                                                         <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-400">
-                                                            {n.message}
+                                                            {notification.message}
                                                         </p>
+
                                                         <p className="mt-1.5 text-xs text-gray-400">
-                                                            {n.time}
+                                                            {notification.time}
                                                         </p>
                                                     </div>
                                                 </button>
@@ -322,26 +395,21 @@ const NotificationModal = ({
                 </motion.div>
             )}
         </AnimatePresence>,
-        document.body
+        portalTarget
     );
 };
 
 /* =====================================================
-   CART (localStorage "cart" = { [productId]: qty })
-   UserHome bhi yahi key use karta hai, isliye dono sync rehte hain
+   CART DRAWER
 ====================================================== */
 
-type CartMap = Record<number, number>;
-
-const readCart = (): CartMap => {
-    try {
-        return JSON.parse(localStorage.getItem("cart") || "{}");
-    } catch {
-        return {};
-    }
-};
-
-/* ================= CART DRAWER ================= */
+interface CartDrawerProps {
+    open: boolean;
+    onClose: () => void;
+    cart: CartMap;
+    onChangeQty: (id: number, delta: number) => void;
+    onRemove: (id: number) => void;
+}
 
 const CartDrawer = ({
     open,
@@ -349,64 +417,77 @@ const CartDrawer = ({
     cart,
     onChangeQty,
     onRemove,
-}: {
-    open: boolean;
-    onClose: () => void;
-    cart: CartMap;
-    onChangeQty: (id: number, delta: number) => void;
-    onRemove: (id: number) => void;
-}) => {
+}: CartDrawerProps) => {
     const navigate = useNavigate();
+    const portalTarget = getPortalTarget();
 
     const items = useMemo(
         () =>
-            Object.entries(cart)
-                .map(([id, qty]) => ({
-                    product: getProduct(Number(id)),
-                    qty,
-                })),
+            Object.entries(cart).map(([id, qty]) => ({
+                product: getProduct(Number(id)),
+                qty,
+            })),
         [cart]
     );
 
-    const count = items.reduce((sum, i) => sum + i.qty, 0);
-    const total = items.reduce((sum, i) => sum + i.product.price * i.qty, 0);
+    const count = items.reduce((sum, item) => sum + item.qty, 0);
+
+    const total = items.reduce(
+        (sum, item) => sum + item.product.price * item.qty,
+        0
+    );
+
     const savings = items.reduce(
-        (sum, i) => sum + (i.product.oldPrice - i.product.price) * i.qty,
+        (sum, item) =>
+            sum + (item.product.oldPrice - item.product.price) * item.qty,
         0
     );
 
     useEffect(() => {
         if (!open) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") onClose();
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") onClose();
         };
-        document.addEventListener("keydown", onKey);
-        return () => document.removeEventListener("keydown", onKey);
+
+        document.addEventListener("keydown", handleKeyDown);
+
+        return () => {
+            document.removeEventListener("keydown", handleKeyDown);
+        };
     }, [open, onClose]);
+
+    if (!portalTarget) return null;
 
     return createPortal(
         <>
-            {/* Overlay */}
             <div
                 onClick={onClose}
-                className={`fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${open ? "opacity-100" : "pointer-events-none opacity-0"
-                    }`}
+                className={`fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm transition-opacity duration-300 ${
+                    open
+                        ? "opacity-100"
+                        : "pointer-events-none opacity-0"
+                }`}
             />
 
-            {/* Drawer */}
             <aside
                 role="dialog"
+                aria-modal="true"
                 aria-label="Your cart"
-                className={`fixed right-0 top-0 z-[70] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${open ? "translate-x-0" : "translate-x-full"
-                    }`}
+                className={`fixed right-0 top-0 z-[70] flex h-full w-full max-w-md flex-col bg-white shadow-2xl transition-transform duration-300 dark:bg-gray-900 ${
+                    open ? "translate-x-0" : "translate-x-full"
+                }`}
             >
                 <div className="flex items-center justify-between border-b border-gray-200 p-5 dark:border-gray-800">
                     <div>
                         <h2 className="text-lg font-bold">Your Cart</h2>
-                        <p className="text-xs text-gray-500">{count} items</p>
+                        <p className="text-xs text-gray-500">
+                            {count} items
+                        </p>
                     </div>
 
                     <button
+                        type="button"
                         onClick={onClose}
                         aria-label="Close cart"
                         className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -430,17 +511,17 @@ const CartDrawer = ({
                                 key={product.id}
                                 className="flex gap-3 rounded-2xl border border-gray-200 p-3 dark:border-gray-800"
                             >
-                                <div
+                                <button
+                                    type="button"
                                     onClick={() => {
                                         onClose();
                                         navigate(`/user/product/${product.id}`);
                                     }}
-                                    className="h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-gray-100 dark:bg-gray-800"
+                                    aria-label={`View ${product.name}`}
+                                    className="flex h-20 w-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl bg-gray-100 text-3xl dark:bg-gray-800"
                                 >
-                                    <div className="flex h-full w-full items-center justify-center text-3xl">
-                                        {product.emoji}
-                                    </div>
-                                </div>
+                                    {product.emoji}
+                                </button>
 
                                 <div className="flex min-w-0 flex-1 flex-col justify-between">
                                     <div className="flex items-start justify-between gap-2">
@@ -454,6 +535,7 @@ const CartDrawer = ({
                                         </div>
 
                                         <button
+                                            type="button"
                                             onClick={() => onRemove(product.id)}
                                             aria-label="Remove item"
                                             className="cursor-pointer text-gray-400 hover:text-red-500"
@@ -465,16 +547,22 @@ const CartDrawer = ({
                                     <div className="flex items-center justify-between">
                                         <div className="flex items-center gap-2 rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800">
                                             <button
+                                                type="button"
                                                 onClick={() => onChangeQty(product.id, -1)}
+                                                aria-label="Decrease quantity"
                                                 className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md hover:bg-white dark:hover:bg-gray-700"
                                             >
                                                 <Minus className="h-3.5 w-3.5" />
                                             </button>
+
                                             <span className="w-5 text-center text-sm font-semibold">
                                                 {qty}
                                             </span>
+
                                             <button
+                                                type="button"
                                                 onClick={() => onChangeQty(product.id, 1)}
+                                                aria-label="Increase quantity"
                                                 className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md hover:bg-white dark:hover:bg-gray-700"
                                             >
                                                 <Plus className="h-3.5 w-3.5" />
@@ -496,7 +584,9 @@ const CartDrawer = ({
                         {savings > 0 && (
                             <div className="flex items-center justify-between rounded-xl bg-green-50 px-4 py-2 text-sm text-green-700 dark:bg-green-500/10 dark:text-green-400">
                                 <span>Aapki total bachat</span>
-                                <span className="font-semibold">{inr(savings)}</span>
+                                <span className="font-semibold">
+                                    {inr(savings)}
+                                </span>
                             </div>
                         )}
 
@@ -516,11 +606,13 @@ const CartDrawer = ({
                 )}
             </aside>
         </>,
-        document.body
+        portalTarget
     );
 };
 
-/* ================= NAV LINK ================= */
+/* =====================================================
+   NAV ITEM
+====================================================== */
 
 const NavItem = ({
     to,
@@ -534,10 +626,11 @@ const NavItem = ({
             <motion.span
                 whileHover={{ y: -1 }}
                 transition={{ duration: 0.2 }}
-                className={`relative cursor-pointer text-sm transition-colors ${isActive
+                className={`relative cursor-pointer text-sm transition-colors ${
+                    isActive
                         ? "font-semibold text-orange-600 dark:text-orange-400"
                         : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
-                    }`}
+                }`}
             >
                 {label}
 
@@ -557,7 +650,17 @@ const NavItem = ({
     </NavLink>
 );
 
-/* ================= ICON BUTTON (Notification / Cart) ================= */
+/* =====================================================
+   ICON BUTTON
+====================================================== */
+
+interface IconButtonProps {
+    onClick: () => void;
+    label: string;
+    count?: number;
+    showDot?: boolean;
+    children: ReactNode;
+}
 
 const IconButton = ({
     onClick,
@@ -565,13 +668,7 @@ const IconButton = ({
     count = 0,
     showDot = false,
     children,
-}: {
-    onClick: () => void;
-    label: string;
-    count?: number;
-    showDot?: boolean;
-    children: React.ReactNode;
-}) => (
+}: IconButtonProps) => (
     <motion.div
         whileHover={{ scale: 1.06 }}
         whileTap={{ scale: 0.94 }}
@@ -583,49 +680,38 @@ const IconButton = ({
             onClick={onClick}
             aria-label={label}
             className="
-                h-9 w-9 cursor-pointer rounded-xl border-0 shadow-sm sm:h-10 sm:w-10
-                border-gray-200 bg-white text-gray-700
+                h-9 w-9 cursor-pointer rounded-xl
+                border-0 bg-white text-gray-700 shadow-sm
                 transition-all duration-200
-                hover:border-orange-300
-                hover:bg-orange-50 hover:text-orange-600
-                dark:border-gray-800 dark:bg-gray-900
-                dark:text-gray-200
-                dark:hover:bg-white/10
+                hover:bg-gray-100 hover:text-gray-900
+                focus:bg-white focus:outline-none
+                focus-visible:ring-0 focus-visible:ring-offset-0
+                active:bg-gray-100
+                sm:h-10 sm:w-10
+                dark:bg-gray-900 dark:text-gray-200
+                dark:hover:bg-gray-800
+                dark:focus:bg-gray-900
+                dark:active:bg-gray-800
             "
         >
             {children}
         </Button>
 
-        {/* Count badge (cart) */}
         {count > 0 && (
-            <span
-                className="
-                    absolute -right-1.5 -top-1.5
-                    flex h-[18px] min-w-[18px] items-center
-                    justify-center rounded-full
-                    bg-gradient-to-r from-amber-500 to-orange-600
-                    px-1 text-[10px] font-bold text-white
-                    ring-2 ring-white dark:ring-gray-950
-                "
-            >
+            <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-gradient-to-r from-amber-500 to-orange-600 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-gray-950">
                 {count > 9 ? "9+" : count}
             </span>
         )}
 
-        {/* Dot (notification) */}
         {showDot && (
-            <span
-                className="
-                    absolute right-0.5 top-0.5
-                    h-2.5 w-2.5 rounded-full bg-rose-500
-                    ring-2 ring-white dark:ring-gray-950
-                "
-            />
+            <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-white dark:ring-gray-950" />
         )}
     </motion.div>
 );
 
-/* ================= NAVBAR ================= */
+/* =====================================================
+   NAVBAR
+====================================================== */
 
 const Navbar = () => {
     const checkLogin = useAuth((state) => state.checkLogin);
@@ -635,145 +721,229 @@ const Navbar = () => {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const [isDark, setIsDark] = useState(() =>
-        document.documentElement.classList.contains("dark")
-    );
+    const [isDark, setIsDark] = useState(() => {
+        if (typeof document === "undefined") return false;
+        return document.documentElement.classList.contains("dark");
+    });
 
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
-    /* ---------- Notifications ---------- */
+    /* ---------- LOGIN STATUS ---------- */
+
+    const isLoggedIn = checkLogin();
+
+    /* ---------- ADMIN CHECK ---------- */
+
+    const isAdmin = useMemo(() => {
+        if (!user) return false;
+
+        const currentUser = user as any;
+
+        const normalizeRole = (role: unknown): string => {
+            if (typeof role === "string") {
+                return role.toUpperCase();
+            }
+
+            if (role && typeof role === "object") {
+                const roleObject = role as Record<string, unknown>;
+
+                return String(
+                    roleObject.name ??
+                    roleObject.authority ??
+                    roleObject.role ??
+                    ""
+                ).toUpperCase();
+            }
+
+            return "";
+        };
+
+        if (normalizeRole(currentUser.role) === "ROLE_ADMIN") {
+            return true;
+        }
+
+        const roles = Array.isArray(currentUser.roles)
+            ? currentUser.roles
+            : [];
+
+        const authorities = Array.isArray(currentUser.authorities)
+            ? currentUser.authorities
+            : [];
+
+        return [...roles, ...authorities].some(
+            (role) => normalizeRole(role) === "ROLE_ADMIN"
+        );
+    }, [user]);
+
+    /* ---------- NOTIFICATIONS ---------- */
 
     const [notifOpen, setNotifOpen] = useState(false);
+
     const [notifications, setNotifications] =
         useState<AppNotification[]>(dummyNotifications);
 
-    const unreadCount = notifications.filter((n) => !n.read).length;
+    const unreadCount = notifications.filter(
+        (notification) => !notification.read
+    ).length;
 
-    const markRead = (id: number) =>
-        setNotifications((prev) =>
-            prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    const markRead = (id: number) => {
+        setNotifications((previous) =>
+            previous.map((notification) =>
+                notification.id === id
+                    ? { ...notification, read: true }
+                    : notification
+            )
         );
-    const markAllRead = () =>
-        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    const clearNotifications = () => setNotifications([]);
+    };
 
-    /* ---------- Cart ---------- */
+    const markAllRead = () => {
+        setNotifications((previous) =>
+            previous.map((notification) => ({
+                ...notification,
+                read: true,
+            }))
+        );
+    };
+
+    const clearNotifications = () => {
+        setNotifications([]);
+    };
+
+    /* ---------- CART ---------- */
 
     const [cartOpen, setCartOpen] = useState(false);
     const [cart, setCart] = useState<CartMap>(readCart);
 
-    const cartCount = Object.values(cart).reduce((s, q) => s + q, 0);
+    const cartCount = Object.values(cart).reduce(
+        (sum, quantity) => sum + quantity,
+        0
+    );
 
-    // localStorage se re-read karo (sirf tab state badlo jab sach me change ho — loop se bachne ke liye)
-    const syncCart = () =>
-        setCart((prev) => {
-            const next = readCart();
-            return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
-        });
+    const syncCart = () => {
+        setCart(readCart());
+    };
 
-    // UserHome / product page cart badle to Navbar ko pata chale
     useEffect(() => {
         window.addEventListener("cart-updated", syncCart);
         window.addEventListener("storage", syncCart);
+
         return () => {
             window.removeEventListener("cart-updated", syncCart);
             window.removeEventListener("storage", syncCart);
         };
     }, []);
 
-    // Page badalne par bhi fresh count (product page seedha localStorage me likhta hai)
     useEffect(() => {
         syncCart();
     }, [location.pathname]);
 
-    const saveCart = (next: CartMap) => {
-        setCart(next);
+    const saveCart = (nextCart: CartMap) => {
+        setCart(nextCart);
+
         try {
-            localStorage.setItem("cart", JSON.stringify(next));
-        } catch {
-            /* ignore */
+            localStorage.setItem("cart", JSON.stringify(nextCart));
+        } catch (error) {
+            console.error("Unable to save cart:", error);
         }
+
         window.dispatchEvent(new Event("cart-updated"));
     };
 
     const changeQty = (id: number, delta: number) => {
-        const next = { ...cart };
-        const qty = (next[id] ?? 0) + delta;
-        if (qty <= 0) delete next[id];
-        else next[id] = qty;
-        saveCart(next);
+        const nextCart = { ...cart };
+        const updatedQty = (nextCart[id] ?? 0) + delta;
+
+        if (updatedQty <= 0) {
+            delete nextCart[id];
+        } else {
+            nextCart[id] = updatedQty;
+        }
+
+        saveCart(nextCart);
     };
 
     const removeFromCart = (id: number) => {
-        const next = { ...cart };
-        delete next[id];
-        saveCart(next);
+        const nextCart = { ...cart };
+
+        delete nextCart[id];
+
+        saveCart(nextCart);
     };
 
-    /* ================= THEME ================= */
+    /* ---------- THEME ---------- */
 
     useEffect(() => {
+        if (typeof document === "undefined") return;
+
         setIsDark(
             document.documentElement.classList.contains("dark")
         );
     }, []);
 
     const toggleTheme = () => {
-        const html = document.documentElement;
+        if (typeof document === "undefined") return;
 
-        if (html.classList.contains("dark")) {
-            html.classList.remove("dark");
-            localStorage.setItem("theme", "light");
-            setIsDark(false);
-        } else {
-            html.classList.add("dark");
-            localStorage.setItem("theme", "dark");
-            setIsDark(true);
+        const html = document.documentElement;
+        const nextDark = !html.classList.contains("dark");
+
+        html.classList.toggle("dark", nextDark);
+
+        try {
+            localStorage.setItem(
+                "theme",
+                nextDark ? "dark" : "light"
+            );
+        } catch (error) {
+            console.error("Unable to save theme:", error);
         }
+
+        setIsDark(nextDark);
     };
 
-    /* ================= CLOSE DROPDOWN ================= */
+    /* ---------- CLOSE DROPDOWN ---------- */
 
     useEffect(() => {
         if (!menuOpen) return;
 
-        const handleClick = (e: MouseEvent) => {
+        const handleClick = (event: MouseEvent) => {
             if (
                 menuRef.current &&
-                !menuRef.current.contains(e.target as Node)
+                !menuRef.current.contains(event.target as Node)
             ) {
                 setMenuOpen(false);
             }
         };
 
-        const handleKey = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
                 setMenuOpen(false);
             }
         };
 
         document.addEventListener("mousedown", handleClick);
-        document.addEventListener("keydown", handleKey);
+        document.addEventListener("keydown", handleKeyDown);
 
         return () => {
             document.removeEventListener("mousedown", handleClick);
-            document.removeEventListener("keydown", handleKey);
+            document.removeEventListener("keydown", handleKeyDown);
         };
     }, [menuOpen]);
-
-    const isLoggedIn = checkLogin();
 
     const initial =
         user?.name?.trim()?.charAt(0)?.toUpperCase() || "U";
 
-    /* ================= LOGOUT ================= */
+    /* ---------- LOGOUT ---------- */
 
     const handleLogout = () => {
         setMenuOpen(false);
         logout();
         navigate("/");
     };
+
+    /* =====================================================
+       JSX
+    ====================================================== */
 
     return (
         <>
@@ -785,28 +955,26 @@ const Navbar = () => {
                     ease: [0.22, 1, 0.36, 1],
                 }}
                 className="
-                    sticky top-0 z-50
-                    h-16
+                    sticky top-0 z-50 h-16
                     border-b border-gray-200
-                    bg-white/90 text-gray-900
-                    shadow-sm backdrop-blur-xl
+                    bg-white text-gray-900
+                    shadow-sm
                     transition-colors duration-300
                     dark:border-white/10
-                    dark:bg-gray-950/90
+                    dark:bg-gray-950
                     dark:text-white
                 "
             >
-                {/* Gradient accent line */}
                 <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500" />
 
                 <div className="container mx-auto flex h-full items-center justify-between gap-2 px-3 sm:px-6 lg:px-8">
 
-                    {/* ================= LOGO ONLY ================= */}
+                    {/* LOGO */}
 
                     <NavLink
                         to="/dashboard"
-                        aria-label="Dry Fruit Store Home"
-                        className={`${pill} flex h-[52px] min-w-0 shrink items-center px-2 sm:px-4`}
+                        aria-label="Health Adda Home"
+                        className="flex h-[52px] min-w-0 shrink items-center px-2 sm:px-4"
                     >
                         <motion.div
                             whileHover={{ scale: 1.04 }}
@@ -816,7 +984,7 @@ const Navbar = () => {
                         >
                             <motion.img
                                 src={logo}
-                                alt="Dry Fruit Store"
+                                alt="Health Adda"
                                 whileHover={{ rotate: 2 }}
                                 transition={{ duration: 0.2 }}
                                 className="h-full w-full object-contain"
@@ -824,15 +992,17 @@ const Navbar = () => {
                         </motion.div>
                     </NavLink>
 
-                    {/* ================= RIGHT SIDE ================= */}
+                    {/* RIGHT SIDE */}
 
-                    <div className={`${pill} flex h-[52px] shrink-0 items-center gap-1.5 px-1 sm:gap-3 sm:px-2`}>
+                    <div className="flex h-[52px] shrink-0 items-center gap-1.5 px-1 sm:gap-3 sm:px-2">
 
                         {!isLoggedIn && (
-                            <span className="px-1 sm:px-2"><NavItem to="/" label="Home" /></span>
+                            <span className="px-1 sm:px-2">
+                                <NavItem to="/" label="Home" />
+                            </span>
                         )}
 
-                        {/* ================= THEME BUTTON ================= */}
+                        {/* THEME BUTTON */}
 
                         <motion.div
                             whileHover={{ scale: 1.06 }}
@@ -848,13 +1018,11 @@ const Navbar = () => {
                                         : "Switch to dark mode"
                                 }
                                 className="
-                                    h-9 w-9 cursor-pointer rounded-xl border-0 shadow-sm sm:h-10 sm:w-10
-                                    border-gray-200 bg-white text-gray-700
-                                    transition-all duration-200
-                                    hover:border-orange-300
+                                    h-9 w-9 cursor-pointer rounded-xl
+                                    border-0 shadow-sm sm:h-10 sm:w-10
+                                    bg-white text-gray-700
                                     hover:bg-orange-50 hover:text-orange-600
-                                    dark:border-gray-800 dark:bg-gray-900
-                                    dark:text-gray-200
+                                    dark:bg-gray-900 dark:text-gray-200
                                     dark:hover:bg-white/10
                                 "
                             >
@@ -866,11 +1034,11 @@ const Navbar = () => {
                             </Button>
                         </motion.div>
 
-                        {/* ================= LOGGED IN ================= */}
+                        {/* LOGGED IN */}
 
                         {isLoggedIn ? (
                             <>
-                                {/* ================= NOTIFICATION ================= */}
+                                {/* NOTIFICATIONS */}
 
                                 <IconButton
                                     onClick={() => setNotifOpen(true)}
@@ -880,46 +1048,43 @@ const Navbar = () => {
                                     <Bell className="h-4 w-4" />
                                 </IconButton>
 
-                                {/* ================= CART ================= */}
+                                {/* CART — ADMIN HIDE */}
 
-                                <IconButton
-                                    onClick={() => setCartOpen(true)}
-                                    label="Cart"
-                                    count={cartCount}
-                                >
-                                    <ShoppingCart className="h-4 w-4" />
-                                </IconButton>
+                                {!isAdmin && (
+                                    <IconButton
+                                        onClick={() => setCartOpen(true)}
+                                        label="Cart"
+                                        count={cartCount}
+                                    >
+                                        <ShoppingCart className="h-4 w-4" />
+                                    </IconButton>
+                                )}
 
-                                {/* User profile dropdown (name lives inside the menu) */}
+                                {/* USER DROPDOWN */}
 
-                                <div
-                                    ref={menuRef}
-                                    className="relative"
-                                >
+                                <div ref={menuRef} className="relative">
                                     <motion.button
+                                        type="button"
                                         whileHover={{ scale: 1.05 }}
                                         whileTap={{ scale: 0.95 }}
                                         onClick={() =>
-                                            setMenuOpen((prev) => !prev)
+                                            setMenuOpen((previous) => !previous)
                                         }
                                         aria-label="Open user menu"
                                         aria-haspopup="menu"
                                         aria-expanded={menuOpen}
                                         className={`
                                             flex h-9 w-9 cursor-pointer sm:h-10 sm:w-10
-                                            items-center justify-center
-                                            rounded-full
-                                            bg-gradient-to-br
-                                            from-amber-500 to-orange-600
-                                            text-sm font-bold text-white
-                                            shadow-md shadow-orange-500/30
-                                            outline-none ring-2
+                                            items-center justify-center rounded-full
+                                            bg-gradient-to-br from-amber-500 to-orange-600
+                                            text-sm font-bold text-white shadow-md
+                                            shadow-orange-500/30 outline-none ring-2
                                             ring-offset-2 ring-offset-white
-                                            transition-all
-                                            dark:ring-offset-gray-950
-                                            ${menuOpen
-                                                ? "ring-orange-400"
-                                                : "ring-transparent"
+                                            transition-all dark:ring-offset-gray-950
+                                            ${
+                                                menuOpen
+                                                    ? "ring-orange-400"
+                                                    : "ring-transparent"
                                             }
                                         `}
                                     >
@@ -949,24 +1114,18 @@ const Navbar = () => {
                                                 className="
                                                     absolute right-0 top-[3.25rem]
                                                     z-50 w-60 origin-top-right
-                                                    rounded-2xl border
-                                                    border-gray-200 bg-white p-2
-                                                    shadow-xl
-                                                    dark:border-gray-800
-                                                    dark:bg-gray-900
+                                                    rounded-2xl border border-gray-200
+                                                    bg-white p-2 shadow-xl
+                                                    dark:border-gray-800 dark:bg-gray-900
                                                 "
                                             >
-                                                {/* Name header */}
-
                                                 <div className="flex items-center gap-3 rounded-xl bg-orange-50/70 px-3 py-3 dark:bg-white/5">
-                                                    <span
-                                                        className="
-                                                            flex h-10 w-10 shrink-0 items-center
-                                                            justify-center rounded-full
-                                                            bg-gradient-to-br from-amber-500 to-orange-600
-                                                            text-sm font-bold text-white
-                                                        "
-                                                    >
+                                                    <span className="
+                                                        flex h-10 w-10 shrink-0 items-center
+                                                        justify-center rounded-full
+                                                        bg-gradient-to-br from-amber-500 to-orange-600
+                                                        text-sm font-bold text-white
+                                                    ">
                                                         {initial}
                                                     </span>
 
@@ -974,6 +1133,7 @@ const Navbar = () => {
                                                         <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
                                                             {user?.name || "User"}
                                                         </p>
+
                                                         {user?.email && (
                                                             <p className="truncate text-xs text-gray-500 dark:text-gray-400">
                                                                 {user.email}
@@ -984,21 +1144,15 @@ const Navbar = () => {
 
                                                 <div className="my-2 h-px bg-gray-200 dark:bg-white/10" />
 
-                                                {/* Profile */}
-
                                                 <NavLink
                                                     to="/dashboard/profile"
-                                                    onClick={() =>
-                                                        setMenuOpen(false)
-                                                    }
+                                                    onClick={() => setMenuOpen(false)}
                                                     role="menuitem"
                                                     className="
                                                         flex w-full items-center gap-2
                                                         rounded-xl px-3 py-2.5
-                                                        text-sm font-medium
-                                                        text-gray-700
-                                                        transition-colors
-                                                        hover:bg-orange-50
+                                                        text-sm font-medium text-gray-700
+                                                        transition-colors hover:bg-orange-50
                                                         hover:text-orange-600
                                                         dark:text-gray-200
                                                         dark:hover:bg-orange-500/10
@@ -1009,19 +1163,15 @@ const Navbar = () => {
                                                     Profile
                                                 </NavLink>
 
-                                                {/* Logout */}
-
                                                 <button
+                                                    type="button"
                                                     onClick={handleLogout}
                                                     role="menuitem"
                                                     className="
-                                                        flex w-full cursor-pointer
-                                                        items-center gap-2
-                                                        rounded-xl px-3 py-2.5
-                                                        text-sm font-medium
-                                                        text-gray-700
-                                                        transition-colors
-                                                        hover:bg-red-50
+                                                        flex w-full cursor-pointer items-center
+                                                        gap-2 rounded-xl px-3 py-2.5
+                                                        text-sm font-medium text-gray-700
+                                                        transition-colors hover:bg-red-50
                                                         hover:text-red-600
                                                         dark:text-gray-200
                                                         dark:hover:bg-red-500/10
@@ -1038,7 +1188,7 @@ const Navbar = () => {
                             </>
                         ) : (
                             <>
-                                {/* ================= LOGIN ================= */}
+                                {/* LOGIN */}
 
                                 <NavLink to="/login">
                                     <motion.div
@@ -1049,15 +1199,13 @@ const Navbar = () => {
                                             variant="outline"
                                             className="
                                                 h-9 cursor-pointer rounded-xl
-                                                border-gray-200 bg-white px-3 sm:px-4
+                                                border-gray-200 bg-white px-3
                                                 text-sm text-gray-800
-                                                transition-all duration-200
                                                 hover:border-orange-300
-                                                hover:bg-orange-50
-                                                hover:text-orange-600
-                                                dark:border-gray-800
-                                                dark:bg-gray-900 dark:text-white
-                                                dark:hover:bg-white/10
+                                                hover:bg-orange-50 hover:text-orange-600
+                                                dark:border-gray-800 dark:bg-gray-900
+                                                dark:text-white dark:hover:bg-white/10
+                                                sm:px-4
                                             "
                                         >
                                             Login
@@ -1065,7 +1213,7 @@ const Navbar = () => {
                                     </motion.div>
                                 </NavLink>
 
-                                {/* ================= SIGNUP ================= */}
+                                {/* SIGNUP */}
 
                                 <NavLink to="/signup">
                                     <motion.div
@@ -1074,15 +1222,12 @@ const Navbar = () => {
                                     >
                                         <Button
                                             className="
-                                                h-9 cursor-pointer rounded-xl
-                                                border-0 bg-gradient-to-r
-                                                from-amber-500 to-orange-500
-                                                px-3 text-sm font-semibold sm:px-4
-                                                text-white shadow-md
-                                                shadow-orange-500/30
-                                                transition-all duration-200
-                                                hover:from-amber-600
-                                                hover:to-orange-600
+                                                h-9 cursor-pointer rounded-xl border-0
+                                                bg-gradient-to-r from-amber-500 to-orange-500
+                                                px-3 text-sm font-semibold text-white
+                                                shadow-md shadow-orange-500/30
+                                                hover:from-amber-600 hover:to-orange-600
+                                                sm:px-4
                                             "
                                         >
                                             Signup
@@ -1095,7 +1240,8 @@ const Navbar = () => {
                 </div>
             </motion.nav>
 
-            {/* Modal + drawer (portal — poori screen par khulte hain) */}
+            {/* MODAL & DRAWER */}
+
             {isLoggedIn && (
                 <>
                     <NotificationModal
@@ -1107,13 +1253,15 @@ const Navbar = () => {
                         onClear={clearNotifications}
                     />
 
-                    <CartDrawer
-                        open={cartOpen}
-                        onClose={() => setCartOpen(false)}
-                        cart={cart}
-                        onChangeQty={changeQty}
-                        onRemove={removeFromCart}
-                    />
+                    {!isAdmin && (
+                        <CartDrawer
+                            open={cartOpen}
+                            onClose={() => setCartOpen(false)}
+                            cart={cart}
+                            onChangeQty={changeQty}
+                            onRemove={removeFromCart}
+                        />
+                    )}
                 </>
             )}
         </>

@@ -66,7 +66,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (isOrderRouteActive) {
       setOrdersOpen(true);
     }
-  }, [location.pathname]);
+  }, [location.pathname, isOrderRouteActive]);
 
   /* =====================================================
      MAIN MENU
@@ -168,10 +168,16 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   /* =====================================================
-     ACTIVE ROUTE
+     ACTIVE ROUTE - FIXED
   ===================================================== */
 
   const isRouteActive = (path: string) => {
+    // Dashboard should be active only on exact /admin route
+    if (path === "/admin") {
+      return location.pathname === "/admin";
+    }
+
+    // Other menu items support nested routes
     return (
       location.pathname === path ||
       location.pathname.startsWith(`${path}/`)
@@ -197,32 +203,23 @@ const Sidebar: React.FC<SidebarProps> = ({
         fixed
         left-0
         z-40
-
         h-[calc(100vh-70px)]
-
         overflow-y-auto
         overflow-x-hidden
-
         [&::-webkit-scrollbar]:hidden
         [scrollbar-width:none]
         [-ms-overflow-style:none]
-
         border-r
         border-gray-200
-
         bg-white
         text-gray-700
-
         shadow-sm
-
         transition-all
         duration-300
-
         dark:border-gray-800
         dark:bg-[#0b0d12]
         dark:text-gray-300
         dark:shadow-none
-
         ${collapsed ? "w-[80px]" : "w-[250px]"}
       `}
     >
@@ -245,34 +242,25 @@ const Sidebar: React.FC<SidebarProps> = ({
           -right-3
           top-6
           z-50
-
           flex
           h-7
           w-7
           items-center
           justify-center
-
           rounded-full
-
           border
           border-gray-200
-
           bg-white
           text-gray-600
-
           shadow-sm
-
           transition-all
           duration-200
-
           hover:border-orange-300
           hover:bg-orange-50
           hover:text-orange-600
-
           dark:border-gray-700
           dark:bg-[#151922]
           dark:text-gray-300
-
           dark:hover:border-orange-500/50
           dark:hover:bg-orange-500/10
           dark:hover:text-orange-400
@@ -302,14 +290,11 @@ const Sidebar: React.FC<SidebarProps> = ({
               className="
                 mb-3
                 px-3
-
                 text-xs
                 font-semibold
                 uppercase
                 tracking-wider
-
                 text-gray-400
-
                 dark:text-gray-500
               "
             >
@@ -349,13 +334,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                     py-3
                     transition-all
                     duration-200
-
                     ${
                       collapsed
                         ? "justify-center"
                         : "gap-3"
                     }
-
                     ${
                       isActive
                         ? `
@@ -415,13 +398,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                   py-3
                   transition-all
                   duration-200
-
                   ${
                     collapsed
                       ? "justify-center"
                       : "justify-between"
                   }
-
                   ${
                     isOrderRouteActive
                       ? `
@@ -521,7 +502,6 @@ const Sidebar: React.FC<SidebarProps> = ({
                           text-left
                           transition-all
                           duration-200
-
                           ${
                             isActive
                               ? `
@@ -590,13 +570,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                     py-3
                     transition-all
                     duration-200
-
                     ${
                       collapsed
                         ? "justify-center"
                         : "gap-3"
                     }
-
                     ${
                       isActive
                         ? `
@@ -694,13 +672,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                   py-3
                   transition-all
                   duration-200
-
                   ${
                     collapsed
                       ? "justify-center"
                       : "gap-3"
                   }
-
                   ${
                     isActive
                       ? `
@@ -768,7 +744,6 @@ const Sidebar: React.FC<SidebarProps> = ({
               dark:text-red-400
               dark:hover:bg-red-500/10
               dark:hover:text-red-400
-
               ${
                 collapsed
                   ? "justify-center"
