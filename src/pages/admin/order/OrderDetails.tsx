@@ -64,6 +64,7 @@ interface OrderItem {
   image: string;
   price: number;
   quantity: number;
+  totalPrice: number;
 }
 
 interface HistoryEntry {
@@ -257,7 +258,7 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#0d1017]">
+    <section className="min-w-0 rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#0d1017]">
       <header className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3 dark:border-white/5">
         <div className="flex items-center gap-3">
           {icon && (
@@ -390,58 +391,84 @@ export default function OrderDetails() {
 
         const rawItems = read(raw, "items", "orderItems", "products");
         const normalizedItems: OrderItem[] = Array.isArray(rawItems)
-          ? rawItems.map((item: any, index: number) => ({
-              id: String(read(item, "orderItemId", "id") ?? index + 1),
-              name: String(read(item, "productName", "product.name", "name") ?? "Product"),
-              sku: String(read(item, "productSku", "product.sku", "sku") ?? ""),
-              image: String(read(item, "productImage", "imageUrl", "product.imageUrl", "product.image", "image") ?? ""),
-              price: Number(read(item, "unitPrice", "price") ?? 0),
-              quantity: Number(read(item, "quantity", "qty") ?? 0),
-            }))
+          ? rawItems.map((item: any, index: number) => {
+              const productImages = read(item, "productImages", "images");
+              const firstImage = Array.isArray(productImages)
+                ? productImages.find((image: unknown) => typeof image === "string" && image.trim())
+                : undefined;
+              return {
+                id: String(read(item, "orderItemId", "id") ?? index + 1),
+                name: String(read(item, "productName", "product.name", "name") ?? "Product"),
+                sku: String(read(item, "productSku", "product.sku", "sku") ?? ""),
+                image: String(firstImage ?? read(item, "productImage", "imageUrl", "product.imageUrl", "product.image", "image") ?? ""),
+                price: Number(read(item, "unitPrice", "price") ?? 0),
+                quantity: Number(read(item, "quantity", "qty") ?? 0),
+                totalPrice: Number(read(item, "totalPrice", "lineTotal") ?? 0),
+              };
+            })
           : [];
 
         const shippingAddress = read(raw, "shippingAddress", "deliveryAddress", "address");
-        const addressObject = typeof shippingAddress === "string"
-          ? { address: shippingAddress }
-          : shippingAddress ?? {};
-
+        const addressObject = typeof shippingAddress === "string" ? { address: shippingAddress } : shippingAddress ?? {};
+        const paymentObject = read(raw, "payment") ?? {};
         const nextStatus = toUiStatus(read(raw, "status", "orderStatus"));
-        const paymentStatusValue = read(raw, "paymentStatus", "payment.status");
-        const normalizedPaymentStatus = String(paymentStatusValue ?? "Pending")
-          .replaceAll("_", " ")
-          .replace(/\\b\\w/g, (letter: string) => letter.toUpperCase()) as PaymentStatus;
+        const paymentStatusValue = read(paymentObject, "paymentStatus", "status") ?? read(raw, "paymentStatus");
+        const paymentStatusText = String(paymentStatusValue ?? "Pending").replaceAll("_", " ").toLowerCase();
+        const normalizedPaymentStatus = (
+          paymentStatusText === "success" || paymentStatusText === "paid" ? "Paid"
+          : paymentStatusText === "failed" ? "Failed"
+          : paymentStatusText === "refunded" ? "Refunded"
+          : paymentStatusText === "partially refunded" ? "Partially refunded"
+          : "Pending"
+        ) as PaymentStatus;
 
+        const shipments = read(raw, "shipments");
+        const latestShipment = Array.isArray(shipments) ? shipments[0] : undefined;
+        const transactionList = read(paymentObject, "transactions");
         const normalizedOrder = {
           ...raw,
           id: read(raw, "id", "orderId") ?? orderId,
           orderNumber: read(raw, "orderNumber", "orderNo") ?? read(raw, "id", "orderId") ?? orderId,
           customerName: read(raw, "customerName", "customer.name", "user.name", "userName") ?? "",
           customerEmail: read(raw, "customerEmail", "customer.email", "user.email", "email") ?? "",
-          customerPhone: read(raw, "customerPhone", "customer.phone", "user.phone", "phone") ?? "",
-          paymentMethod: read(raw, "paymentMethod", "payment.method") ?? "",
+          customerPhone: read(addressObject, "phone", "phoneNumber", "mobile") ?? read(raw, "customerPhone", "customer.phone", "user.phone", "phone") ?? "",
+          paymentMethod: read(paymentObject, "paymentMethod", "method") ?? read(raw, "paymentMethod") ?? "",
           paymentStatus: paymentStatusValue ?? "",
-          transactionId: read(raw, "transactionId", "payment.transactionId", "paymentId") ?? "",
+          transactionId: read(paymentObject, "gatewayPaymentId", "paymentNumber", "paymentId") ?? "",
+          paymentNumber: read(paymentObject, "paymentNumber") ?? "",
+          gatewayName: read(paymentObject, "gatewayName") ?? "",
+          paymentAmount: read(paymentObject, "amount") ?? read(raw, "totalAmount"),
+          transactions: Array.isArray(transactionList) ? transactionList : [],
           subtotal: read(raw, "subtotal", "subTotal"),
           discountAmount: read(raw, "discountAmount", "discount"),
           shippingAmount: read(raw, "shippingAmount", "shippingCharge", "shipping"),
           taxAmount: read(raw, "taxAmount", "tax"),
           totalAmount: read(raw, "totalAmount", "grandTotal", "total"),
+          couponCode: read(raw, "couponCode"),
+          shipments: Array.isArray(shipments) ? shipments : [],
+          latestShipment,
         };
 
         setOrder(normalizedOrder);
         setStatus(nextStatus);
         setSavedStatus(nextStatus);
+
+        const rawHistory = read(raw, "statusHistory", "history", "timeline");
         setHistory(
-          read(raw, "statusHistory", "history", "timeline") instanceof Array
-            ? read(raw, "statusHistory", "history", "timeline").map((entry: any) => ({
-                title: String(read(entry, "status", "newStatus") ?? "Status updated").replaceAll("_", " "),
+          Array.isArray(rawHistory)
+            ? rawHistory.map((entry: any) => ({
+                title: String(read(entry, "newStatus", "status") ?? "Status updated").replaceAll("_", " "),
                 at: formatDateTime(read(entry, "createdAt", "changedAt", "timestamp", "updatedAt")),
-                note: String(read(entry, "remarks", "note", "comment") ?? ""),
+                note: [
+                  read(entry, "remarks", "note", "comment"),
+                  read(entry, "changedBy") ? `By ${read(entry, "changedBy")}` : "",
+                ].filter(Boolean).join(" · "),
               }))
             : read(raw, "createdAt", "orderDate")
               ? [{ title: "Order placed", at: formatDateTime(read(raw, "createdAt", "orderDate")), note: "Order created" }]
               : []
         );
+
         setDiscount(Number(normalizedOrder.discountAmount ?? 0));
         setShipping(Number(normalizedOrder.shippingAmount ?? 0));
         setPaymentStatus(normalizedPaymentStatus);
@@ -450,7 +477,8 @@ export default function OrderDetails() {
         if (shippingAddress) {
           const addressLines = [
             read(addressObject, "addressLine1", "line1", "address", "street"),
-            read(addressObject, "addressLine2", "line2", "landmark"),
+            read(addressObject, "addressLine2", "line2"),
+            read(addressObject, "landmark"),
           ].filter(Boolean);
           setAddress({
             name: String(read(addressObject, "fullName", "name", "recipientName") ?? normalizedOrder.customerName),
@@ -463,6 +491,17 @@ export default function OrderDetails() {
           });
         } else {
           setAddress(EMPTY_ADDRESS);
+        }
+
+        if (latestShipment) {
+          const eta = read(latestShipment, "estimatedDeliveryAt");
+          setTracking({
+            courier: String(read(latestShipment, "courierName") ?? ""),
+            awb: String(read(latestShipment, "trackingNumber") ?? ""),
+            eta: eta ? new Date(eta).toISOString().slice(0, 10) : "",
+          });
+        } else {
+          setTracking({ courier: "", awb: "", eta: "" });
         }
       } catch (error) {
         console.error("Failed to load order details:", error);
@@ -674,7 +713,7 @@ export default function OrderDetails() {
   }
 
   return (
-    <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-stone-50  text-gray-900 dark:bg-[#08090b] dark:text-white ">
+    <div className="w-full min-w-0 max-w-full bg-stone-50  text-gray-900 dark:bg-[#08090b] dark:text-white ">
       <div className="mx-auto w-full min-w-0 max-w-[1500px]">
         {/* ============================ HEADER ============================ */}
 
@@ -694,7 +733,7 @@ export default function OrderDetails() {
         <div className="mb-3 flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
+              <h1 className="text-base font-semibold tracking-tight sm:text-lg">
                 Order {order?.orderNumber ?? order?.id ?? orderId ?? "Order"}
               </h1>
               <CopyButton value={order?.orderNumber ?? order?.id ?? orderId ?? "Order"} label="order ID" />
@@ -773,14 +812,14 @@ export default function OrderDetails() {
 
         {/* ======================== SUMMARY STRIP ========================= */}
 
-        <div className="mb-4 grid grid-cols-2 overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#0d1017] xl:grid-cols-4 xl:divide-x xl:divide-gray-100 dark:xl:divide-white/5">
+        <div className="mb-4 grid grid-cols-2 rounded-2xl border border-gray-200 bg-white dark:border-white/10 dark:bg-[#0d1017] xl:grid-cols-4 xl:divide-x xl:divide-gray-100 dark:xl:divide-white/5">
           {[
             { label: "Order total", value: formatPrice(total), accent: true },
             {
               label: "Items",
               value: `${itemCount} ${itemCount === 1 ? "item" : "items"}`,
             },
-            { label: "Payment", value: order?.paymentStatus || "Not provided by current API" },
+            { label: "Payment", value: paymentStatus },
             { label: "Deliver to", value: `${address.city}, ${address.pincode}` },
           ].map((stat) => (
             <div
@@ -1045,7 +1084,7 @@ export default function OrderDetails() {
                     )}
 
                     <p className="w-24 text-right text-[13px] font-semibold">
-                      {formatPrice(item.price * item.quantity)}
+                      {formatPrice(item.totalPrice > 0 ? item.totalPrice : item.price * item.quantity)}
                     </p>
 
                     {itemsEditable && (
@@ -1083,13 +1122,17 @@ export default function OrderDetails() {
                     <Mail size={15} className="text-gray-400" />
                     {(order?.customerEmail || "")}
                   </a>
-                  <a
-                    href={`tel:${""}`}
-                    className="flex items-center gap-2.5 text-sm text-gray-600 hover:text-orange-500 dark:text-gray-300"
-                  >
-                    <Phone size={15} className="text-gray-400" />
-                    {"Not available from current API"}
-                  </a>
+                  {order?.customerPhone ? (
+                    <a href={`tel:${order.customerPhone}`} className="flex items-center gap-2.5 text-sm text-gray-600 hover:text-orange-500 dark:text-gray-300">
+                      <Phone size={15} className="text-gray-400" />
+                      {order.customerPhone}
+                    </a>
+                  ) : (
+                    <p className="flex items-center gap-2.5 text-sm text-gray-500">
+                      <Phone size={15} className="text-gray-400" />
+                      Phone number not available
+                    </p>
+                  )}
                 </div>
               </Card>
 
@@ -1366,7 +1409,7 @@ export default function OrderDetails() {
                       <dd className="font-medium">{formatPrice(shipping)}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-gray-500">Tax / GST (10%)</dt>
+                      <dt className="text-gray-500">Tax / GST</dt>
                       <dd className="font-medium">{formatPrice(tax)}</dd>
                     </div>
                   </dl>
@@ -1403,7 +1446,7 @@ export default function OrderDetails() {
                     <Wallet size={14} />
                     Method
                   </dt>
-                  <dd className="font-semibold">{order?.paymentMethod || "Not provided by current API"}</dd>
+                  <dd className="font-semibold">{order?.paymentMethod || "Not available"}</dd>
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
@@ -1419,12 +1462,35 @@ export default function OrderDetails() {
                   <div className="min-w-0">
                     <dt className="text-[11px] text-gray-500">Transaction ID</dt>
                     <dd className="mt-0.5 break-all font-mono text-xs font-medium">
-                      {order?.paymentStatus || "Not provided by current API"}
+                      {order?.transactionId || order?.paymentNumber || "Not available"}
                     </dd>
                   </div>
                   {order?.transactionId ? <CopyButton value={String(order.transactionId)} label="transaction ID" /> : null}
                 </div>
               </dl>
+
+              <div className="mt-3 space-y-2 border-t border-gray-100 pt-3 text-xs dark:border-white/5">
+                <div className="flex justify-between gap-3">
+                  <span className="text-gray-500">Payment amount</span>
+                  <span className="font-semibold">{order?.paymentAmount != null ? formatPrice(Number(order.paymentAmount)) : "Not available"}</span>
+                </div>
+                {order?.gatewayName ? <div className="flex justify-between gap-3"><span className="text-gray-500">Gateway</span><span className="font-semibold">{order.gatewayName}</span></div> : null}
+                {Array.isArray(order?.transactions) && order.transactions.length > 0 ? (
+                  <div className="space-y-2 pt-2">
+                    <p className="font-semibold">Transaction history</p>
+                    {order.transactions.map((transaction: any, index: number) => (
+                      <div key={transaction.id ?? transaction.gatewayTransactionId ?? index} className="rounded-xl bg-gray-50 p-3 dark:bg-white/[0.03]">
+                        <div className="flex flex-wrap justify-between gap-2">
+                          <span className="font-medium">{String(transaction.transactionType ?? "Transaction").replaceAll("_", " ")}</span>
+                          <span className="font-semibold">{transaction.transactionStatus ?? "Status unavailable"}</span>
+                        </div>
+                        <p className="mt-1 break-all font-mono text-[11px] text-gray-500">{transaction.gatewayTransactionId ?? transaction.id ?? "Transaction ID unavailable"}</p>
+                        <p className="mt-1 text-[11px] text-gray-500">{formatDateTime(transaction.createdAt)}{transaction.gatewayResponseMessage ? ` · ${transaction.gatewayResponseMessage}` : ""}</p>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="text-[11px] text-gray-500">No payment transactions recorded yet.</p>}
+              </div>
 
               <div className="mt-4 flex flex-wrap gap-2 print:hidden">
                 {paymentStatus === "Pending" && (
@@ -1521,7 +1587,7 @@ export default function OrderDetails() {
                 <dl className="space-y-4 text-xs">
                   <div className="flex justify-between gap-3">
                     <dt className="text-gray-500">Courier</dt>
-                    <dd className="font-semibold">{tracking.courier}</dd>
+                    <dd className="font-semibold">{tracking.courier || "Not assigned"}</dd>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <dt className="text-gray-500">Tracking no.</dt>
@@ -1532,6 +1598,12 @@ export default function OrderDetails() {
                       )}
                     </dd>
                   </div>
+                  {order?.latestShipment?.shipmentStatus ? (
+                    <div className="flex justify-between gap-3"><dt className="text-gray-500">Shipment status</dt><dd className="font-semibold">{String(order.latestShipment.shipmentStatus).replaceAll("_", " ")}</dd></div>
+                  ) : null}
+                  {order?.latestShipment?.trackingUrl ? (
+                    <div className="flex justify-between gap-3"><dt className="text-gray-500">Tracking link</dt><dd><a href={order.latestShipment.trackingUrl} target="_blank" rel="noreferrer" className="font-semibold text-orange-500 hover:underline">Track package</a></dd></div>
+                  ) : null}
                   <div className="flex justify-between gap-3">
                     <dt className="text-gray-500">Expected delivery</dt>
                     <dd className="font-semibold">
@@ -1560,7 +1632,7 @@ export default function OrderDetails() {
                   <li key={`${entry.title}-${entry.at}-${i}`} className="relative">
                     <span
                       className={`absolute -left-[27px] top-0.5 h-3.5 w-3.5 rounded-full ring-4 ring-white dark:ring-[#0d1017] ${
-                        i === 0 ? "bg-orange-500" : "bg-gray-300 dark:bg-white/20"
+                        i === history.length - 1 ? "bg-orange-500" : "bg-gray-300 dark:bg-white/20"
                       }`}
                     />
                     <p className="text-xs font-semibold">{entry.title}</p>
@@ -1650,7 +1722,7 @@ export default function OrderDetails() {
                 <h3 className="text-sm font-semibold">Issue refund</h3>
                 <p className="mt-1 text-xs text-gray-500">
                   Up to {formatPrice(refundable)} can be refunded to the
-                  original payment method ({"Not available from current API"}).
+                  original payment method.
                 </p>
               </div>
               <button
