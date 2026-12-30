@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 
+
 import {
   getAllOrders,
   getOrderById,
@@ -39,6 +40,8 @@ import type {
 } from "@/model/OrderData";
 
 import OrderStatCards, { formatCurrency } from "./OrderStatCards";
+import ConfirmOrderModal from "./ConfirmOrderModal";
+import type { CourierName } from "@/model/CourierNameData";
 
 /* =========================================================
    TYPES
@@ -462,6 +465,8 @@ export default function Orders() {
 
   const [selectedOrder, setSelectedOrder] =
     useState<NormalizedDetails | null>(null);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [confirmingOrder, setConfirmingOrder] = useState(false);
 
   const [filters, setFilters] = useState<OrderFilters>(defaultFilters);
   const [searchInput, setSearchInput] = useState("");
@@ -760,41 +765,66 @@ export default function Orders() {
   };
 
   /* =====================================================
-     UPDATE ORDER STATUS
+     CONFIRM ORDER + CREATE SHIPMENT
   ===================================================== */
 
-  const handleUpdateStatus = async (orderId: string, status: OrderStatus) => {
-    if (
-      destructiveStatuses.includes(status) &&
-      !window.confirm(
-        `Are you sure you want to mark this order as ${formatStatus(status)}?`
-      )
-    ) {
-      return;
+  const handleConfirmOrder = async (details: {
+    courierName: CourierName;
+    estimatedDeliveryAt: string;
+  }): Promise<boolean> => {
+    if (!selectedOrder || confirmingOrder) return false;
+
+    if (selectedOrder.status !== "PENDING") {
+      showNotification("Only pending orders can be confirmed.", "error");
+      return false;
+    }
+
+    const orderId = selectedOrder.id;
+    if (!orderId) {
+      showNotification("Order ID not found.", "error");
+      return false;
     }
 
     try {
-      setUpdating(true);
+      setConfirmingOrder(true);
 
-      await updateOrderStatus(orderId, {
-        status,
-        remarks: `Order status updated to ${formatStatus(status)}`,
-      });
+      const request = {
+        status: "CONFIRMED" as OrderStatus,
+        remarks: "Order confirmed by admin",
+        courierName: details.courierName,
+        estimatedDeliveryAt: `${details.estimatedDeliveryAt}T00:00:00Z`,
+      } as Parameters<typeof updateOrderStatus>[1];
 
-      showNotification(`Order status updated to ${formatStatus(status)}`);
+      await updateOrderStatus(orderId, request);
 
-      const [, , updatedDetails] = await Promise.all([
-        loadOrders(),
-        loadDashboard(),
-        getOrderById(orderId),
-      ]);
+      // Refresh the order list and dashboard after successful confirmation.
+      await Promise.all([loadOrders(), loadDashboard()]);
 
-      setSelectedOrder(normalizeDetails(updatedDetails));
-    } catch (err) {
-      console.error("Error updating order status:", err);
-      showNotification("Unable to update order status", "error");
+      // Reload the selected order so its status is updated in the details modal.
+      const response = await getOrderById(orderId);
+      setSelectedOrder(normalizeDetails(response));
+
+      setShowConfirmModal(false);
+      showNotification("Order confirmed successfully!", "success");
+      return true;
+    } catch (error) {
+      console.error("Order confirmation API error:", error);
+
+      const apiError = error as {
+        response?: { data?: { message?: string; error?: string } };
+        message?: string;
+      };
+
+      showNotification(
+        apiError.response?.data?.message ||
+          apiError.response?.data?.error ||
+          apiError.message ||
+          "Unable to confirm order. Please try again.",
+        "error"
+      );
+      return false;
     } finally {
-      setUpdating(false);
+      setConfirmingOrder(false);
     }
   };
 
@@ -804,6 +834,14 @@ export default function Orders() {
 
   const handleBulkStatusUpdate = async () => {
     if (!bulkStatus || selectedIds.length === 0) return;
+
+    if (bulkStatus === "CONFIRMED") {
+      showNotification(
+        "Confirm pending orders individually with courier details.",
+        "error"
+      );
+      return;
+    }
 
     if (
       destructiveStatuses.includes(bulkStatus) &&
@@ -1586,6 +1624,15 @@ export default function Orders() {
           </div>
         )}
 
+        <ConfirmOrderModal
+          isOpen={showConfirmModal}
+          isSubmitting={confirmingOrder}
+          onClose={() => {
+            if (!confirmingOrder) setShowConfirmModal(false);
+          }}
+          onConfirm={handleConfirmOrder}
+        />
+
         {/* ORDER DETAILS MODAL */}
 
         {selectedOrder && (
@@ -1825,37 +1872,22 @@ export default function Orders() {
                   </div>
                 </div>
 
-                {/* UPDATE STATUS */}
-
+                {/* ORDER CONFIRMATION */}
                 <div className="rounded-xl border border-gray-200 p-4 dark:border-white/10">
-                  <h3 className="mb-3 text-xs font-bold">
-                    Update Order Status
-                  </h3>
-
-                  <div className="flex flex-wrap gap-2">
-                    {orderStatuses.map((status) => (
+                  <h3 className="mb-3 text-xs font-bold">Order Confirmation</h3>
+                  {selectedOrder.status === "PENDING" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <p className="text-xs text-gray-500">Add courier and estimated delivery details to confirm this order.</p>
                       <button
-                        key={status}
                         type="button"
-                        disabled={selectedOrder.status === status || updating}
-                        onClick={() =>
-                          handleUpdateStatus(selectedOrder.id, status)
-                        }
-                        className={`rounded-lg border px-3 py-2 text-[10px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                          selectedOrder.status === status
-                            ? "border-orange-500 bg-orange-500/10 text-orange-500"
-                            : "border-gray-200 text-gray-600 hover:border-orange-500 hover:text-orange-500 dark:border-white/10 dark:text-gray-300"
-                        }`}
+                        onClick={() => setShowConfirmModal(true)}
+                        className="rounded-lg bg-gradient-to-r from-orange-500 to-red-500 px-4 py-2 text-[10px] font-semibold text-white transition hover:opacity-90"
                       >
-                        {formatStatus(status)}
+                        Confirm Order
                       </button>
-                    ))}
-                  </div>
-
-                  {updating && (
-                    <p className="mt-3 text-[10px] text-orange-500">
-                      Updating order status...
-                    </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-500">Current order status: <span className="font-semibold text-gray-800 dark:text-gray-200">{formatStatus(selectedOrder.status)}</span></p>
                   )}
                 </div>
               </div>

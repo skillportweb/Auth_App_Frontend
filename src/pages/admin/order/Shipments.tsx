@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Truck,
@@ -18,22 +19,29 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import {
+  getAllShipments,
+  getShipmentById,
+  updateShipmentStatus,
+} from "@/services/Admin/ShipmentService";
+
+import type {
+  ShipmentData,
+  ShipmentStatus,
+  ShipmentFilterParams,
+  ShipmentPageResponse,
+  UpdateShipmentStatusRequest,
+} from "@/model/ShipmentData";
+
 /* =========================================================
    TYPES
 ========================================================= */
 
-type ShipmentStatus =
-  | "Pending"
-  | "Ready to Ship"
-  | "Shipped"
-  | "In Transit"
-  | "Out for Delivery"
-  | "Delivered"
-  | "Delayed";
-
 interface Shipment {
+  uuid: string;
   id: string;
   orderId: string;
+  orderNumber: string;
   trackingId: string;
   customer: string;
   email: string;
@@ -44,146 +52,48 @@ interface Shipment {
   origin: string;
   destination: string;
   items: number;
+  trackingUrl: string;
 }
-
-/* =========================================================
-   DUMMY DATA
-========================================================= */
-
-const initialShipments: Shipment[] = [
-  {
-    id: "SHP-1001",
-    orderId: "ORD-1001",
-    trackingId: "TRK982736451",
-    customer: "Rahul Sharma",
-    email: "rahul@example.com",
-    courier: "Blue Dart",
-    shippingDate: "2026-10-08",
-    estimatedDelivery: "2026-10-10",
-    status: "Delivered",
-    origin: "Delhi",
-    destination: "Noida",
-    items: 4,
-  },
-  {
-    id: "SHP-1002",
-    orderId: "ORD-1002",
-    trackingId: "TRK872635190",
-    customer: "Amit Verma",
-    email: "amit@example.com",
-    courier: "Delhivery",
-    shippingDate: "2026-10-09",
-    estimatedDelivery: "2026-10-12",
-    status: "In Transit",
-    origin: "Delhi",
-    destination: "Bareilly",
-    items: 2,
-  },
-  {
-    id: "SHP-1003",
-    orderId: "ORD-1003",
-    trackingId: "TRK762534891",
-    customer: "Priya Singh",
-    email: "priya@example.com",
-    courier: "DTDC",
-    shippingDate: "2026-10-10",
-    estimatedDelivery: "2026-10-13",
-    status: "Pending",
-    origin: "Lucknow",
-    destination: "Lucknow",
-    items: 3,
-  },
-  {
-    id: "SHP-1004",
-    orderId: "ORD-1004",
-    trackingId: "TRK652431987",
-    customer: "Neha Gupta",
-    email: "neha@example.com",
-    courier: "Blue Dart",
-    shippingDate: "2026-10-11",
-    estimatedDelivery: "2026-10-14",
-    status: "Out for Delivery",
-    origin: "Delhi",
-    destination: "Delhi",
-    items: 1,
-  },
-  {
-    id: "SHP-1005",
-    orderId: "ORD-1005",
-    trackingId: "TRK542319876",
-    customer: "Vikas Kumar",
-    email: "vikas@example.com",
-    courier: "Ecom Express",
-    shippingDate: "2026-10-12",
-    estimatedDelivery: "2026-10-15",
-    status: "Delayed",
-    origin: "Noida",
-    destination: "Ghaziabad",
-    items: 2,
-  },
-  {
-    id: "SHP-1006",
-    orderId: "ORD-1006",
-    trackingId: "TRK432198765",
-    customer: "Anjali Verma",
-    email: "anjali@example.com",
-    courier: "Delhivery",
-    shippingDate: "2026-10-13",
-    estimatedDelivery: "2026-10-16",
-    status: "Ready to Ship",
-    origin: "Delhi",
-    destination: "Meerut",
-    items: 2,
-  },
-  {
-    id: "SHP-1007",
-    orderId: "ORD-1007",
-    trackingId: "TRK321987654",
-    customer: "Sanjay Mishra",
-    email: "sanjay@example.com",
-    courier: "DTDC",
-    shippingDate: "2026-10-14",
-    estimatedDelivery: "2026-10-17",
-    status: "Shipped",
-    origin: "Prayagraj",
-    destination: "Prayagraj",
-    items: 1,
-  },
-  {
-    id: "SHP-1008",
-    orderId: "ORD-1008",
-    trackingId: "TRK219876543",
-    customer: "Karan Malhotra",
-    email: "karan@example.com",
-    courier: "Blue Dart",
-    shippingDate: "2026-10-15",
-    estimatedDelivery: "2026-10-18",
-    status: "In Transit",
-    origin: "Delhi",
-    destination: "Noida",
-    items: 2,
-  },
-];
 
 /* =========================================================
    STATUS OPTIONS
 ========================================================= */
 
 const shipmentStatuses: ShipmentStatus[] = [
-  "Pending",
-  "Ready to Ship",
-  "Shipped",
-  "In Transit",
-  "Out for Delivery",
-  "Delivered",
-  "Delayed",
+  "CONFIRMED",
+  "PROCESSING",
+  "PACKED",
+  "SHIPPED",
+  "IN_TRANSIT",
+  "OUT_FOR_DELIVERY",
+  "DELIVERED",
+  "FAILED",
+  "CANCELLED",
+  "RETURN_REQUESTED",
+  "RETURNED",
+  "REFUNDED",
 ];
+
+const statusLabels: Record<ShipmentStatus, string> = {
+  CONFIRMED: "Confirmed",
+  PROCESSING: "Processing",
+  PACKED: "Packed",
+  SHIPPED: "Shipped",
+  IN_TRANSIT: "In Transit",
+  OUT_FOR_DELIVERY: "Out for Delivery",
+  DELIVERED: "Delivered",
+  FAILED: "Failed",
+  CANCELLED: "Cancelled",
+  RETURN_REQUESTED: "Return Requested",
+  RETURNED: "Returned",
+  REFUNDED: "Refunded",
+};
 
 /* =========================================================
    HELPERS
 ========================================================= */
 
-const formatDate = (date: string) => {
+const formatDate = (date?: string | null) => {
   if (!date) return "N/A";
 
   const parsed = new Date(date);
@@ -197,24 +107,50 @@ const formatDate = (date: string) => {
   });
 };
 
+const mapShipment = (data: ShipmentData): Shipment => ({
+  uuid: data.id,
+  id: data.shipmentNumber || data.id,
+  orderId: data.orderNumber || data.orderId,
+  orderNumber: data.orderNumber || data.orderId,
+  trackingId: data.trackingNumber || "N/A",
+  customer: data.customerName || "N/A",
+  email: data.customerEmail || "N/A",
+  courier: data.courierName || "N/A",
+  shippingDate: data.shippedAt || "",
+  estimatedDelivery: data.estimatedDeliveryAt || "",
+  status: data.shipmentStatus,
+  origin: data.origin || "Not available",
+  destination: data.destination || "Not available",
+  items: data.itemsCount ?? 0,
+  trackingUrl: data.trackingUrl || "",
+});
+
 function getStatusStyle(status: ShipmentStatus) {
   switch (status) {
-    case "Delivered":
+    case "DELIVERED":
       return "bg-emerald-500/10 text-emerald-500";
 
-    case "In Transit":
-    case "Shipped":
+    case "IN_TRANSIT":
+    case "SHIPPED":
       return "bg-blue-500/10 text-blue-500";
 
-    case "Out for Delivery":
+    case "OUT_FOR_DELIVERY":
+    case "RETURN_REQUESTED":
       return "bg-purple-500/10 text-purple-500";
 
-    case "Delayed":
+    case "FAILED":
+    case "CANCELLED":
       return "bg-red-500/10 text-red-500";
 
-    case "Ready to Ship":
+    case "PACKED":
+    case "PROCESSING":
       return "bg-orange-500/10 text-orange-500";
 
+    case "RETURNED":
+    case "REFUNDED":
+      return "bg-gray-500/10 text-gray-500";
+
+    case "CONFIRMED":
     default:
       return "bg-yellow-500/10 text-yellow-500";
   }
@@ -222,22 +158,28 @@ function getStatusStyle(status: ShipmentStatus) {
 
 function getStatusIcon(status: ShipmentStatus) {
   switch (status) {
-    case "Delivered":
+    case "DELIVERED":
       return <CheckCircle2 size={13} />;
 
-    case "In Transit":
-    case "Shipped":
-    case "Out for Delivery":
+    case "IN_TRANSIT":
+    case "SHIPPED":
+    case "OUT_FOR_DELIVERY":
       return <Truck size={13} />;
 
-    case "Delayed":
+    case "FAILED":
+    case "CANCELLED":
       return <Clock3 size={13} />;
 
-    case "Ready to Ship":
+    case "PACKED":
+    case "PROCESSING":
+    case "RETURNED":
+    case "REFUNDED":
+    case "RETURN_REQUESTED":
       return <PackageCheck size={13} />;
 
+    case "CONFIRMED":
     default:
-      return <Clock3 size={13} />;
+      return <CheckCircle2 size={13} />;
   }
 }
 
@@ -246,97 +188,188 @@ function getStatusIcon(status: ShipmentStatus) {
 ========================================================= */
 
 export default function Shipments() {
-  const [shipments, setShipments] =
-    useState<Shipment[]>(initialShipments);
+  const [shipments, setShipments] = useState<Shipment[]>([]);
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+
+  const [statusFilter, setStatusFilter] =
+    useState<"All" | ShipmentStatus>("All");
 
   const [selectedShipment, setSelectedShipment] =
     useState<Shipment | null>(null);
 
   const [editStatus, setEditStatus] =
-    useState<ShipmentStatus>("Pending");
+    useState<ShipmentStatus>("CONFIRMED");
+
+  const [remarks, setRemarks] = useState("");
 
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+
+  const [page, setPage] = useState(0);
+  const [pageSize] = useState(10);
+
+  const [totalElements, setTotalElements] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
+  /* =====================================================
+     FETCH SHIPMENTS
+  ===================================================== */
+
+  const fetchShipments = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      const params: ShipmentFilterParams = {
+        page,
+        size: pageSize,
+
+        ...(statusFilter !== "All"
+          ? { status: statusFilter }
+          : {}),
+
+        ...(search.trim()
+          ? /^ORD[-_]/i.test(search.trim())
+            ? { orderNumber: search.trim() }
+            : { shipmentNumber: search.trim() }
+          : {}),
+      };
+
+      const response =
+        (await getAllShipments(params)) as ShipmentPageResponse;
+
+      setShipments(
+        (response.content || []).map(mapShipment)
+      );
+
+      setTotalElements(response.totalElements ?? 0);
+      setTotalPages(response.totalPages ?? 0);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Unable to load shipments."
+      );
+
+      setShipments([]);
+      setTotalElements(0);
+      setTotalPages(0);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      fetchShipments();
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [page, pageSize, search, statusFilter]);
 
   /* =====================================================
      STATISTICS
   ===================================================== */
 
-  const totalShipments = shipments.length;
+  const totalShipments = totalElements;
 
-  const inTransit = shipments.filter(
-    (item) =>
-      item.status === "In Transit" ||
-      item.status === "Shipped" ||
-      item.status === "Out for Delivery"
+  // Counts below are for the currently loaded page.
+  // Backend stats API can make these global later.
+
+  const inTransit = shipments.filter((item) =>
+    ["IN_TRANSIT", "SHIPPED", "OUT_FOR_DELIVERY"].includes(
+      item.status
+    )
   ).length;
 
   const delivered = shipments.filter(
-    (item) => item.status === "Delivered"
+    (item) => item.status === "DELIVERED"
   ).length;
 
-  const pending = shipments.filter(
-    (item) =>
-      item.status === "Pending" ||
-      item.status === "Ready to Ship"
+  const awaitingDispatch = shipments.filter((item) =>
+    ["CONFIRMED", "PROCESSING", "PACKED"].includes(item.status)
   ).length;
 
-  /* =====================================================
-     FILTER SHIPMENTS
-  ===================================================== */
-
-  const filteredShipments = useMemo(() => {
-    return shipments.filter((shipment) => {
-      const searchValue = search.toLowerCase().trim();
-
-      const matchesSearch =
-        shipment.orderId.toLowerCase().includes(searchValue) ||
-        shipment.id.toLowerCase().includes(searchValue) ||
-        shipment.trackingId.toLowerCase().includes(searchValue) ||
-        shipment.customer.toLowerCase().includes(searchValue) ||
-        shipment.email.toLowerCase().includes(searchValue) ||
-        shipment.courier.toLowerCase().includes(searchValue);
-
-      const matchesStatus =
-        statusFilter === "All" ||
-        shipment.status === statusFilter;
-
-      return matchesSearch && matchesStatus;
-    });
-  }, [shipments, search, statusFilter]);
+  const filteredShipments = useMemo(
+    () => shipments,
+    [shipments]
+  );
 
   /* =====================================================
      UPDATE SHIPMENT STATUS
   ===================================================== */
 
-  const handleUpdateStatus = () => {
+  const handleUpdateStatus = async () => {
     if (!selectedShipment) return;
 
-    setShipments((previous) =>
-      previous.map((shipment) =>
-        shipment.id === selectedShipment.id
-          ? { ...shipment, status: editStatus }
-          : shipment
-      )
-    );
-
-    setSelectedShipment(null);
-    setMessage("Shipment status updated successfully.");
-
-    window.setTimeout(() => {
+    try {
+      setSaving(true);
+      setError("");
       setMessage("");
-    }, 3000);
+
+      const payload: UpdateShipmentStatusRequest = {
+        shipmentStatus: editStatus,
+
+        ...(remarks.trim()
+          ? { remarks: remarks.trim() }
+          : {}),
+      };
+
+      await updateShipmentStatus(
+        selectedShipment.uuid,
+        payload
+      );
+
+      setMessage("Shipment status updated successfully.");
+
+      setSelectedShipment(null);
+      setRemarks("");
+
+      await fetchShipments();
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Unable to update shipment status."
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   /* =====================================================
      OPEN UPDATE MODAL
   ===================================================== */
 
-  const openUpdateModal = (shipment: Shipment) => {
+  const openUpdateModal = async (shipment: Shipment) => {
     setSelectedShipment(shipment);
     setEditStatus(shipment.status);
+    setRemarks("");
+    setError("");
+
+    try {
+      setDetailsLoading(true);
+
+      const response = (await getShipmentById(
+        shipment.uuid
+      )) as ShipmentData;
+
+      setSelectedShipment(mapShipment(response));
+      setEditStatus(response.shipmentStatus);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Unable to load shipment details."
+      );
+    } finally {
+      setDetailsLoading(false);
+    }
   };
 
   /* =====================================================
@@ -346,6 +379,7 @@ export default function Shipments() {
   const handleReset = () => {
     setSearch("");
     setStatusFilter("All");
+    setPage(0);
   };
 
   /* =====================================================
@@ -363,21 +397,21 @@ export default function Shipments() {
     {
       title: "In Transit",
       value: inTransit,
-      description: "Currently on the way",
+      description: "On current page",
       icon: <Truck size={19} />,
       iconClass: "bg-blue-500/10 text-blue-500",
     },
     {
       title: "Delivered",
       value: delivered,
-      description: "Successfully delivered",
+      description: "On current page",
       icon: <CheckCircle2 size={19} />,
       iconClass: "bg-emerald-500/10 text-emerald-500",
     },
     {
-      title: "Pending",
-      value: pending,
-      description: "Awaiting dispatch",
+      title: "Awaiting Dispatch",
+      value: awaitingDispatch,
+      description: "On current page",
       icon: <Clock3 size={19} />,
       iconClass: "bg-yellow-500/10 text-yellow-500",
     },
@@ -415,6 +449,7 @@ export default function Shipments() {
 
           <div className="flex items-center gap-2 rounded-xl border border-orange-500/20 bg-orange-500/5 px-4 py-3">
             <Truck size={16} className="text-orange-500" />
+
             <span className="text-[10px] font-semibold text-orange-500">
               Shipment Management
             </span>
@@ -434,6 +469,24 @@ export default function Shipments() {
               onClick={() => setMessage("")}
               className="text-gray-400 hover:text-red-500"
               aria-label="Close notification"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
+
+        {/* ERROR MESSAGE */}
+
+        {error && (
+          <div className="mb-5 flex items-center justify-between rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3">
+            <p className="text-[11px] text-red-500">
+              {error}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setError("")}
+              aria-label="Close error"
             >
               <X size={15} />
             </button>
@@ -503,7 +556,10 @@ export default function Shipments() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setPage(0);
+                  }}
                   placeholder="Search shipments..."
                   className="h-9 w-full rounded-xl border border-gray-200 bg-gray-50 pl-9 pr-4 text-[11px] outline-none transition focus:border-orange-500 sm:w-[220px] dark:border-white/10 dark:bg-white/[0.03]"
                 />
@@ -513,14 +569,19 @@ export default function Shipments() {
 
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(
+                    e.target.value as "All" | ShipmentStatus
+                  );
+                  setPage(0);
+                }}
                 className="h-9 rounded-xl border border-gray-200 bg-gray-50 px-3 text-[11px] outline-none focus:border-orange-500 dark:border-white/10 dark:bg-[#11151d] dark:text-white"
               >
                 <option value="All">All Status</option>
 
                 {shipmentStatuses.map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {statusLabels[status]}
                   </option>
                 ))}
               </select>
@@ -573,122 +634,134 @@ export default function Shipments() {
               </thead>
 
               <tbody>
-                {filteredShipments.map((shipment) => (
-                  <tr
-                    key={shipment.id}
-                    className="border-b border-gray-100 transition-colors hover:bg-gray-50/70 dark:border-white/5 dark:hover:bg-white/[0.02]"
-                  >
-                    {/* SHIPMENT ID */}
-
-                    <td className="px-5 py-3.5">
-                      <div>
-                        <p className="text-[11px] font-bold text-orange-500">
-                          {shipment.id}
-                        </p>
-
-                        <p className="mt-1 text-[10px] text-gray-500">
-                          {shipment.orderId}
-                        </p>
-                      </div>
+                {loading && (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className="px-5 py-10 text-center text-[11px] text-gray-500"
+                    >
+                      Loading shipments...
                     </td>
+                  </tr>
+                )}
 
-                    {/* CUSTOMER */}
+                {!loading &&
+                  filteredShipments.map((shipment) => (
+                    <tr
+                      key={shipment.uuid}
+                      className="border-b border-gray-100 transition-colors hover:bg-gray-50/70 dark:border-white/5 dark:hover:bg-white/[0.02]"
+                    >
+                      {/* SHIPMENT ID */}
 
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-[10px] font-bold text-orange-500">
-                          {shipment.customer
-                            .split(" ")
-                            .map((word) => word[0])
-                            .join("")
-                            .slice(0, 2)}
-                        </div>
-
+                      <td className="px-5 py-3.5">
                         <div>
-                          <p className="text-[11px] font-semibold">
-                            {shipment.customer}
+                          <p className="text-[11px] font-bold text-orange-500">
+                            {shipment.id}
                           </p>
 
                           <p className="mt-1 text-[10px] text-gray-500">
-                            {shipment.email}
+                            {shipment.orderId}
                           </p>
                         </div>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* COURIER */}
+                      {/* CUSTOMER */}
 
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <Truck
-                          size={14}
-                          className="text-gray-400"
-                        />
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-orange-500/10 text-[10px] font-bold text-orange-500">
+                            {shipment.customer
+                              .split(" ")
+                              .map((word) => word[0])
+                              .join("")
+                              .slice(0, 2)}
+                          </div>
 
-                        <span className="text-[11px] font-medium">
-                          {shipment.courier}
+                          <div>
+                            <p className="text-[11px] font-semibold">
+                              {shipment.customer}
+                            </p>
+
+                            <p className="mt-1 text-[10px] text-gray-500">
+                              {shipment.email}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* COURIER */}
+
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <Truck
+                            size={14}
+                            className="text-gray-400"
+                          />
+
+                          <span className="text-[11px] font-medium">
+                            {shipment.courier}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* TRACKING ID */}
+
+                      <td className="px-5 py-3.5">
+                        <p className="text-[11px] font-medium">
+                          {shipment.trackingId}
+                        </p>
+
+                        <p className="mt-1 text-[10px] text-gray-500">
+                          {shipment.items} Items
+                        </p>
+                      </td>
+
+                      {/* DELIVERY DATE */}
+
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-2">
+                          <CalendarDays
+                            size={13}
+                            className="text-gray-400"
+                          />
+
+                          <span className="text-[11px]">
+                            {formatDate(shipment.estimatedDelivery)}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* STATUS */}
+
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${getStatusStyle(
+                            shipment.status
+                          )}`}
+                        >
+                          {getStatusIcon(shipment.status)}
+                          {statusLabels[shipment.status]}
                         </span>
-                      </div>
-                    </td>
+                      </td>
 
-                    {/* TRACKING ID */}
+                      {/* ACTION */}
 
-                    <td className="px-5 py-3.5">
-                      <p className="text-[11px] font-medium">
-                        {shipment.trackingId}
-                      </p>
-
-                      <p className="mt-1 text-[10px] text-gray-500">
-                        {shipment.items} Items
-                      </p>
-                    </td>
-
-                    {/* DELIVERY DATE */}
-
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-2">
-                        <CalendarDays
-                          size={13}
-                          className="text-gray-400"
-                        />
-
-                        <span className="text-[11px]">
-                          {formatDate(shipment.estimatedDelivery)}
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* STATUS */}
-
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${getStatusStyle(
-                          shipment.status
-                        )}`}
-                      >
-                        {getStatusIcon(shipment.status)}
-                        {shipment.status}
-                      </span>
-                    </td>
-
-                    {/* ACTION */}
-
-                    <td className="px-5 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => openUpdateModal(shipment)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-[10px] font-semibold transition hover:border-orange-500 hover:text-orange-500 dark:border-white/10"
-                      >
-                        Manage
-                        <ArrowUpRight size={12} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openUpdateModal(shipment)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-[10px] font-semibold transition hover:border-orange-500 hover:text-orange-500 dark:border-white/10"
+                        >
+                          Manage
+                          <ArrowUpRight size={12} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
 
                 {/* EMPTY STATE */}
 
-                {filteredShipments.length === 0 && (
+                {!loading && filteredShipments.length === 0 && (
                   <tr>
                     <td colSpan={7} className="px-5 py-14 text-center">
                       <Package
@@ -714,12 +787,34 @@ export default function Shipments() {
 
           <div className="flex flex-col gap-2 border-t border-gray-100 px-5 py-3 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[10px] text-gray-500">
-              Showing {filteredShipments.length} of {totalShipments} shipments
+              Showing {filteredShipments.length} of {totalElements} shipments
             </p>
 
-            <p className="text-[10px] text-gray-400">
-              Shipment records
-            </p>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                disabled={page <= 0 || loading}
+                onClick={() =>
+                  setPage((current) => Math.max(0, current - 1))
+                }
+                className="rounded-lg border border-gray-200 px-3 py-1.5 text-[10px] disabled:opacity-40 dark:border-white/10"
+              >
+                Previous
+              </button>
+
+              <span className="text-[10px] text-gray-500">
+                Page {totalPages === 0 ? 0 : page + 1} of {totalPages}
+              </span>
+
+              <button
+                type="button"
+                disabled={page + 1 >= totalPages || loading}
+                onClick={() => setPage((current) => current + 1)}
+                className="rounded-lg border border-gray-200 px-3 py-1.5 text-[10px] disabled:opacity-40 dark:border-white/10"
+              >
+                Next
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -758,6 +853,11 @@ export default function Shipments() {
             {/* MODAL BODY */}
 
             <div className="space-y-4 p-4">
+              {detailsLoading && (
+                <p className="text-[11px] text-gray-500">
+                  Loading shipment details...
+                </p>
+              )}
 
               {/* ORDER INFO */}
 
@@ -899,6 +999,23 @@ export default function Shipments() {
                 </div>
               </div>
 
+              {/* UPDATE REMARKS */}
+
+              <div>
+                <label className="mb-2 block text-[10px] font-semibold">
+                  Update Remarks
+                </label>
+
+                <textarea
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  rows={2}
+                  maxLength={500}
+                  placeholder="Enter shipment update remarks..."
+                  className="w-full rounded-xl border border-gray-200 bg-gray-50 p-3 text-[11px] outline-none focus:border-orange-500 dark:border-white/10 dark:bg-white/[0.03]"
+                />
+              </div>
+
               {/* STATUS UPDATE */}
 
               <div>
@@ -909,10 +1026,9 @@ export default function Shipments() {
                 <select
                   value={editStatus}
                   onChange={(e) =>
-                    setEditStatus(
-                      e.target.value as ShipmentStatus
-                    )
+                    setEditStatus(e.target.value as ShipmentStatus)
                   }
+                  disabled={detailsLoading || saving}
                   className="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-[11px] outline-none focus:border-orange-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-white"
                 >
                   {shipmentStatuses.map((status) => (
@@ -921,7 +1037,7 @@ export default function Shipments() {
                       value={status}
                       className="text-gray-900"
                     >
-                      {status}
+                      {statusLabels[status]}
                     </option>
                   ))}
                 </select>
@@ -942,10 +1058,11 @@ export default function Shipments() {
               <button
                 type="button"
                 onClick={handleUpdateStatus}
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 px-4 py-2 text-[10px] font-semibold text-white shadow-lg shadow-orange-500/20 transition hover:-translate-y-0.5"
+                disabled={saving || detailsLoading}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-red-500 px-4 py-2 text-[10px] font-semibold text-white shadow-lg shadow-orange-500/20 transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Save size={13} />
-                Save Changes
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </div>
